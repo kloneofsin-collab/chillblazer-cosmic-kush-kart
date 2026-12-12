@@ -1,0 +1,653 @@
+import * as THREE from "three";
+import "./style.css";
+import { HEROES, WEAPONS, weaponInfo, asset, ORD, LAPS, type WeaponId, type Hero } from "./data";
+import { Track, HALF_W } from "./track";
+import { makeKart, Particles, type Kart } from "./kart";
+import { initAudio, sfx, setMuted, isMuted, startMusic, engine } from "./audio";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+if (isTouch) document.body.classList.add("touch");
+
+// ---------- renderer / scene ----------
+const app = $("app"), host = $("game");
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(pixelRatio);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x2a0838, 0.0026);
+const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 3200);
+scene.add(new THREE.AmbientLight(0x7050b0, 0.7));
+scene.add(new THREE.HemisphereLight(0xff77ff, 0x2200aa, 0.8));
+const sun = new THREE.DirectionalLight(0xfff0e0, 1.6); sun.position.set(150, 260, -500); scene.add(sun);
+const rim = new THREE.DirectionalLight(0x00f0ff, 0.6); rim.position.set(-300, 120, 400); scene.add(rim);
+
+const track = new Track();
+track.build(scene, renderer.capabilities.getMaxAnisotropy());
+const fx = new Particles(900, true); scene.add(fx.points);
+const smokeFx = new Particles(500, false); scene.add(smokeFx.points);
+
+// ---------- sideways / sizing ----------
+let autoRotate = true;
+function applyLayout() {
+  const portrait = window.innerHeight > window.innerWidth;
+  document.body.classList.toggle("force-rot", isTouch && autoRotate && portrait);
+  const w = app.clientWidth || window.innerWidth, h = app.clientHeight || window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  (fx.points.material as THREE.ShaderMaterial).uniforms.uScale.value = h * 0.9;
+  (smokeFx.points.material as THREE.ShaderMaterial).uniforms.uScale.value = h * 0.9;
+}
+let resizeT = 0;
+const onResize = () => { clearTimeout(resizeT); resizeT = window.setTimeout(applyLayout, 80); };
+window.addEventListener("resize", onResize);
+window.addEventListener("orientationchange", onResize);
+applyLayout();
+
+async function goFullscreenLandscape() {
+  try { const el: any = document.documentElement; if (!document.fullscreenElement) await (el.requestFullscreen?.({ navigationUI: "hide" }) ?? el.webkitRequestFullscreen?.()); } catch { /* ignore */ }
+  try { await (window.screen.orientation as any)?.lock?.("landscape"); } catch { /* ignore */ }
+  setTimeout(applyLayout, 300);
+}
+
+// ---------- state ----------
+type Mode = "menu" | "select" | "countdown" | "race" | "results" | "paused";
+let mode: Mode = "menu";
+let selected = 0;
+let karts: Kart[] = [];
+let player!: Kart;
+let raceTime = 0, countdown = 0, finishDelay = -1;
+let autoGas = true;
+let shake = 0;
+const L = track.length;
+
+interface Hazard { kind: "dab" | "smoke"; s: number; d: number; r: number; life: number; owner: Kart; age: number; mesh?: THREE.Object3D; }
+interface Proj { kind: "bomb" | "rocket" | "torpedo"; s: number; d: number; h: number; vh: number; v: number; life: number; owner: Kart; target?: Kart; mesh: THREE.Object3D; }
+interface Blast { mesh: THREE.Mesh; ring: THREE.Mesh; t: number; max: number; }
+let hazards: Hazard[] = []; let projs: Proj[] = []; let blasts: Blast[] = [];
+
+// ---------- input ----------
+const keys: Record<string, boolean> = {};
+const touchState: Record<string, boolean> = {};
+let firePressed = false, driftHeld = false;
+addEventListener("keydown", e => {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+  if (e.repeat) return;
+  keys[e.code] = true;
+  if ((e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") && mode === "race") firePressed = true;
+  if (e.code === "KeyR" && (mode === "race" || mode === "results" || mode === "countdown")) startRace();
+  if ((e.code === "Escape" || e.code === "KeyP") && (mode === "race" || mode === "paused")) togglePause();
+  if (e.code === "KeyM") toggleMute();
+  if (e.code === "Enter" && mode === "menu") showSelect();
+  else if (e.code === "Enter" && mode === "select") startRace();
+});
+addEventListener("keyup", e => { keys[e.code] = false; });
+const pointerKey = new Map<number, string>();
+document.querySelectorAll<HTMLButtonElement>(".tb").forEach(b => {
+  const k = b.dataset.k!;
+  b.addEventListener("pointerdown", e => { e.preventDefault(); initAudio(); try { b.setPointerCapture(e.pointerId); } catch { /**/ } pointerKey.set(e.pointerId, k); touchState[k] = true; b.classList.add("pressed"); if (k === "fire" && mode === "race") firePressed = true; });
+  const up = (e: PointerEvent) => { if (pointerKey.get(e.pointerId) !== k) return; pointerKey.delete(e.pointerId); if (![...pointerKey.values()].includes(k)) { touchState[k] = false; b.classList.remove("pressed"); } };
+  b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
+  b.addEventListener("contextmenu", e => e.preventDefault());
+});
+host.addEventListener("pointerdown", () => initAudio());
+
+// ---------- UI setup ----------
+function buildSelect() {
+  const c = $("cards"); c.innerHTML = "";
+  HEROES.forEach((h, i) => {
+    const el = document.createElement("div"); el.className = "card" + (i === selected ? " sel" : "");
+    const bar = (n: string, v: number) => '<div>' + n + '</div><div class="bar"><i style="width:' + v * 20 + '%"></i></div>';
+    el.innerHTML = '<img src="' + asset(h.portrait) + '" alt=""/><div class="nm">' + h.name + '</div><div class="q">"' + h.quote + '"</div><div class="stats"><b>' + h.role + '</b>' + bar("Speed", h.speed) + bar("Accel", h.accel) + bar("Handling", h.handling) + '</div>';
+    el.onclick = () => { selected = i; initAudio(); sfx.got(); buildSelect(); };
+    el.ondblclick = () => startRace();
+    c.appendChild(el);
+  });
+}
+function buildGuide() {
+  $("guide-list").innerHTML = WEAPONS.map(w => '<div class="gitem"><img src="' + asset(w.icon) + '" alt=""/><div><b>' + w.name + '</b><p>' + w.desc + '</p></div></div>').join("");
+}
+buildGuide();
+function screen(id: string | null) { for (const s of ["menu", "select", "guide", "results", "pausemenu"]) $(s).classList.toggle("hidden", s !== id); }
+function showSelect() { initAudio(); mode = "select"; buildSelect(); screen("select"); $("hud").classList.add("hidden"); }
+$("btn-play").onclick = () => { if (isTouch) goFullscreenLandscape(); showSelect(); };
+$("btn-guide").onclick = () => screen("guide");
+$("btn-guide-back").onclick = () => screen("menu");
+$("btn-back").onclick = () => { mode = "menu"; screen("menu"); };
+$("btn-go").onclick = () => startRace();
+$("btn-again").onclick = () => startRace();
+$("btn-change").onclick = () => showSelect();
+$("btn-resume").onclick = () => togglePause();
+$("btn-restart").onclick = () => startRace();
+$("btn-quit").onclick = () => { mode = "menu"; clearRace(); screen("menu"); $("hud").classList.add("hidden"); };
+$("btn-pause").onclick = () => togglePause();
+$("btn-fs").onclick = () => goFullscreenLandscape();
+$("btn-fs2").onclick = () => goFullscreenLandscape();
+$("btn-gas").onclick = () => { autoGas = !autoGas; $("btn-gas").classList.toggle("on", autoGas); $("btn-gas").textContent = autoGas ? "⛽ AUTO" : "⛽ OFF"; };
+function toggleMute() { setMuted(!isMuted()); $("btn-sound").textContent = isMuted() ? "🔇" : "🔊"; }
+$("btn-sound").onclick = () => { initAudio(); toggleMute(); };
+document.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { initAudio(); startMusic(); }));
+function togglePause() {
+  if (mode === "race") { mode = "paused"; screen("pausemenu"); }
+  else if (mode === "paused") { mode = "race"; screen(null); }
+}
+
+// preload images
+{
+  const files = ["title-banner.png", ...HEROES.map(h => h.portrait), ...WEAPONS.map(w => w.icon)];
+  let n = 0; const done = () => { if (++n >= files.length) $("loading").classList.add("hidden"); };
+  files.forEach(f => { const im = new Image(); im.onload = done; im.onerror = done; im.src = asset(f); });
+  setTimeout(() => $("loading").classList.add("hidden"), 5000);
+}
+
+// ---------- race setup ----------
+function clearRace() {
+  for (const k of karts) scene.remove(k.model.root);
+  for (const h of hazards) if (h.mesh) scene.remove(h.mesh);
+  for (const p of projs) scene.remove(p.mesh);
+  for (const b of blasts) { scene.remove(b.mesh); scene.remove(b.ring); }
+  karts = []; hazards = []; projs = []; blasts = [];
+}
+function startRace() {
+  initAudio(); startMusic(); clearRace();
+  const order = [selected, ...HEROES.map((_, i) => i).filter(i => i !== selected)];
+  // player starts at the back-middle of the grid for fun
+  const gridSlots = order.map((_, i) => i);
+  order.forEach((hi, n) => {
+    const slot = n === 0 ? 4 : gridSlots[n - 1 + (n - 1 >= 4 ? 1 : 0)];
+    const k = makeKart(HEROES[hi], n, n === 0);
+    k.s = -8 - Math.floor(slot / 2) * 8; k.d = slot % 2 ? 5 : -5; k.laneTarget = k.d;
+    if (!k.isPlayer) { const diff = 0.92 + Math.random() * 0.06 + n * 0.008; k.maxSpeed *= diff; }
+    scene.add(k.model.root); karts.push(k);
+  });
+  player = karts[0];
+  for (const b of track.itemBoxes) b.respawn = 0;
+  raceTime = 0; countdown = 3.999; finishDelay = -1; mode = "countdown"; shake = 0;
+  ($("hud-portrait") as HTMLImageElement).src = asset(player.hero.portrait);
+  setItemHud(null, false);
+  screen(null); $("hud").classList.remove("hidden");
+  for (const id of ["goo", "papers", "haze", "boostfx", "lock-warn"]) $(id).classList.add("hidden");
+  for (const k of karts) placeKart(k, 0);
+  snapCamera();
+  lastCount = -1;
+}
+
+// ---------- items ----------
+function rollItem(place: number): WeaponId {
+  const t = place / 5; // 0 front .. 1 back
+  const w: [WeaponId, number][] = [["dabs", 30 - 20 * t], ["joint", 25 - 15 * t], ["paper", 15], ["bomb", 15 + 5 * t], ["bazooka", 15 + 5 * t], ["torpedo", 25 * t]];
+  let r = Math.random() * w.reduce((a, b) => a + b[1], 0);
+  for (const [id, wt] of w) { r -= wt; if (r <= 0) return id; }
+  return "bomb";
+}
+let rollTick = 0;
+function setItemHud(id: WeaponId | null, rolling: boolean) {
+  const img = $("item-img") as HTMLImageElement, fire = $("fire-img") as HTMLImageElement;
+  $("item-box").classList.toggle("rolling", rolling);
+  if (id) { const src = asset(weaponInfo(id).icon); if (img.getAttribute("src") !== src) { img.src = src; } img.style.display = ""; $("item-none").style.display = "none"; if (!rolling) fire.src = src; }
+  else { img.style.display = "none"; img.removeAttribute("src"); $("item-none").style.display = ""; fire.removeAttribute("src"); }
+}
+
+// ---------- helpers ----------
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
+const sm = track.sample(0);
+function placeKart(k: Kart, t: number) {
+  track.sample(k.s, sm);
+  const fwd = tmpV.copy(sm.tan).multiplyScalar(Math.cos(k.yaw)).addScaledVector(sm.right, Math.sin(k.yaw)).normalize();
+  k.fwd.copy(fwd);
+  k.pos.copy(sm.pos).addScaledVector(sm.right, k.d).addScaledVector(sm.up, 0.05 + k.hop);
+  const root = k.model.root; root.position.copy(k.pos);
+  root.up.copy(sm.up); root.lookAt(tmpV2.copy(k.pos).add(fwd));
+  const body = k.model.body;
+  const driftYaw = k.drifting ? k.driftDir * 0.38 : 0;
+  body.rotation.y += ((k.spin > 0 ? k.spinAngle : driftYaw) - body.rotation.y) * (k.spin > 0 ? 1 : 0.2);
+  body.rotation.z = -k.steer * 0.06 * Math.min(1, k.speed / 30) + (k.sticky > 0 ? Math.sin(t * 18) * 0.08 : 0);
+  body.position.y = Math.sin(t * 25 + k.idx) * 0.03 * Math.min(1, k.speed / 20);
+  k.wheelRot += k.speed * 0.033 * 2;
+  for (const w of k.model.wheels) w.rotation.x = k.wheelRot;
+  for (const fw of k.model.frontWheels) fw.rotation.y = -k.steer * 0.45;
+  const boosting = k.boost > 0;
+  for (const f of k.model.flames) { f.visible = boosting || k.speed > k.maxSpeed * 0.9; f.scale.set(1, boosting ? 1.6 + Math.random() * 0.8 : 0.5 + Math.random() * 0.3, 1); (f.material as THREE.MeshBasicMaterial).color.setHex(boosting ? 0xff7a00 : 0x00f0ff); }
+  const g = k.model.glow; (g.material as THREE.MeshBasicMaterial).opacity = 0.4 + Math.sin(t * 6 + k.idx) * 0.15;
+  if (k.model.cape) {
+    const cape = k.model.cape; const pa = (cape.geometry.getAttribute("position") as THREE.BufferAttribute); const base = cape.userData.base as Float32Array;
+    const sp = Math.min(1, k.speed / 40);
+    for (let i = 0; i < pa.count; i++) { const y = base[i * 3 + 1]; const x = base[i * 3]; const f = -y / 1.8; pa.setXYZ(i, x, y * (1 - sp * 0.5), -f * sp * 1.4 + Math.sin(t * 12 + y * 4 + x) * 0.12 * f); }
+    pa.needsUpdate = true;
+  }
+  if (k.invuln > 0 && k.spin <= 0) root.visible = Math.floor(t * 20) % 2 === 0; else root.visible = true;
+}
+function places() {
+  const sorted = [...karts].sort((a, b) => {
+    if (a.finished && b.finished) return a.finishTime - b.finishTime;
+    if (a.finished) return -1; if (b.finished) return 1;
+    return b.s - a.s;
+  });
+  sorted.forEach((k, i) => k.place = i);
+  return sorted;
+}
+
+// ---------- weapons ----------
+function trackPoint(s: number, d: number, h: number, out = new THREE.Vector3()) { return track.point(s, d, h, out); }
+const goldMat = new THREE.MeshStandardMaterial({ color: 0xffb020, metalness: 0.4, roughness: 0.08, emissive: 0xaa5500, emissiveIntensity: 0.6, transparent: true, opacity: 0.92 });
+function useItem(k: Kart) {
+  const id = k.item; if (!id) return; k.item = null;
+  if (k.isPlayer) { setItemHud(null, false); }
+  const near = k.isPlayer || Math.abs(track.delta(player.s, k.s)) < 60;
+  switch (id) {
+    case "dabs": {
+      for (const off of [[-5, 0], [-9, (Math.random() - 0.5) * 6]]) {
+        const s = k.s + off[0], d = THREE.MathUtils.clamp(k.d + off[1], -HALF_W + 2, HALF_W - 2), r = off[0] === -5 ? 2.8 : 2.0;
+        const g = new THREE.Group();
+        const pud = new THREE.Mesh(new THREE.CircleGeometry(r, 20), goldMat); pud.rotation.x = -Math.PI / 2; g.add(pud);
+        for (let b = 0; b < 5; b++) { const bl = new THREE.Mesh(new THREE.SphereGeometry(0.3 + Math.random() * 0.4, 8, 6), goldMat); bl.position.set((Math.random() - 0.5) * r * 1.4, 0.1, (Math.random() - 0.5) * r * 1.4); bl.scale.y = 0.4; g.add(bl); }
+        track.sample(s, sm); g.position.copy(sm.pos).addScaledVector(sm.right, d).addScaledVector(sm.up, 0.12);
+        g.up.copy(sm.up); g.lookAt(tmpV.copy(g.position).add(sm.tan)); scene.add(g);
+        hazards.push({ kind: "dab", s, d, r, life: 28, owner: k, age: 0, mesh: g });
+      }
+      if (near) sfx.drop(); break;
+    }
+    case "joint": k.jointTimer = 4; k.jointEmit = 0; if (near) sfx.smoke(); break;
+    case "bomb": projs.push({ kind: "bomb", s: k.s + 3, d: k.d, h: 1.6, vh: 10, v: Math.max(k.speed, 20) + 26, life: 1.7, owner: k, mesh: makeBomb() }); if (near) sfx.fire(); break;
+    case "bazooka": projs.push({ kind: "rocket", s: k.s + 3, d: k.d, h: 1.2, vh: 0, v: Math.max(k.speed, 20) + 80, life: 2.4, owner: k, mesh: makeRocket() }); if (near) sfx.fire(); break;
+    case "torpedo": {
+      const order = places(); let target = order.find(o => o !== k && !o.finished);
+      if (target && order[0] === k) target = order.find(o => o !== k && !o.finished);
+      if (!target) break;
+      projs.push({ kind: "torpedo", s: k.s + 3, d: k.d, h: 1.3, vh: 0, v: Math.max(k.speed + 25, 82), life: 16, owner: k, target, mesh: makeTorpedo() });
+      if (near) sfx.fire(); if (target.isPlayer) sfx.lock(); break;
+    }
+    case "paper": {
+      let victims = karts.filter(o => o !== k && !o.finished && o.s > k.s);
+      if (victims.length === 0) victims = karts.filter(o => o !== k && !o.finished).sort((a, b) => Math.abs(a.s - k.s) - Math.abs(b.s - k.s)).slice(0, 2);
+      for (const v of victims) { if (v.invuln > 0) continue; if (v.isPlayer) { v.blind = 3.5; showPapers(); } else { v.blind = 2.2; v.swerve = (Math.random() < 0.5 ? -1 : 1); } }
+      sfx.paper(); break;
+    }
+  }
+  if (k.isPlayer) showBanner(weaponInfo(id).name.toUpperCase() + "!");
+}
+function makeBomb() {
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 2.2, 10), new THREE.MeshStandardMaterial({ color: 0x6b3a1a, roughness: 0.8 })); b.rotation.x = Math.PI / 2; g.add(b);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.3, 10), new THREE.MeshBasicMaterial({ color: 0x39ff14 })); band.rotation.x = Math.PI / 2; band.position.z = -0.4; g.add(band);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4400 })); tip.position.z = 1.15; g.add(tip);
+  scene.add(g); return g;
+}
+function makeRocket() {
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 2.0, 10), new THREE.MeshStandardMaterial({ color: 0x39ff14, emissive: 0x20aa00, emissiveIntensity: 0.8, transparent: true, opacity: 0.85 })); b.rotation.x = Math.PI / 2; g.add(b);
+  const n = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 10), new THREE.MeshBasicMaterial({ color: 0xb6ff9c })); n.rotation.x = Math.PI / 2; n.position.z = 1.4; g.add(n);
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.6 })); bowl.position.z = -0.9; g.add(bowl);
+  scene.add(g); return g;
+}
+function makeTorpedo() {
+  const g = new THREE.Group();
+  const glass = new THREE.MeshStandardMaterial({ color: 0xb026ff, emissive: 0x7a00ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.8, metalness: 0.2, roughness: 0.05 });
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 2.4, 10), glass); stem.rotation.x = Math.PI / 2; g.add(stem);
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 10), glass); bowl.position.set(0, 0.3, 1.2); g.add(bowl);
+  const herb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshBasicMaterial({ color: 0x39ff14 })); herb.position.set(0, 0.6, 1.2); herb.scale.y = 0.5; g.add(herb);
+  scene.add(g); return g;
+}
+function explode(s: number, d: number, radius: number, owner: Kart | null, direct?: Kart) {
+  const p = trackPoint(s, d, 1.5);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0x66ff22, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.25, 8, 32), new THREE.MeshBasicMaterial({ color: 0xff8800, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  mesh.position.copy(p); ring.position.copy(p); track.sample(s, sm); ring.lookAt(tmpV.copy(p).add(sm.up));
+  scene.add(mesh, ring); blasts.push({ mesh, ring, t: 0, max: radius });
+  const c1 = new THREE.Color(0x66ff22), c2 = new THREE.Color(0xff6600), c3 = new THREE.Color(0xffee55);
+  for (let i = 0; i < 70; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(8 + Math.random() * 18); v.y = Math.abs(v.y); fx.emit(p, v, [c1, c2, c3][i % 3], 1.2 + Math.random() * 1.5, 0.6 + Math.random() * 0.5, 2, 0.93, 8); }
+  for (const k of karts) {
+    if (k.finished) continue;
+    const ds = Math.abs(track.delta(s, k.s)), dd = Math.abs(k.d - d);
+    if (k === direct || ds * ds + dd * dd < radius * radius) hitKart(k, k === direct ? 1.4 : 1.1);
+  }
+  const dist = player.pos.distanceTo(p); shake = Math.max(shake, THREE.MathUtils.clamp(1.4 - dist / 60, 0, 1.4));
+  if (dist < 120) sfx.boom();
+  void owner;
+}
+function hitKart(k: Kart, power: number) {
+  if (k.invuln > 0 || k.spin > 0) return;
+  const heavy = k.hero.heavy ? 0.6 : 1;
+  k.spin = 1.1 * power * heavy; k.speed *= k.hero.heavy ? 0.5 : 0.25; k.hop = 0; k.vy = 7 * heavy; k.drifting = false; k.driftTime = 0;
+  k.invuln = k.spin + 1.0;
+  if (k.isPlayer) { sfx.hit(); showBanner("OUCH!"); shake = Math.max(shake, 0.8); }
+}
+
+// ---------- overlays ----------
+let bannerT = 0;
+function showBanner(t: string) { const b = $("banner-msg"); b.textContent = t; b.classList.add("show"); bannerT = 1.2; }
+let papersShown = false;
+function showPapers() { const p = $("papers"); p.classList.remove("hidden", "peel"); void p.offsetWidth; papersShown = true; sfx.paper(); }
+
+// ---------- update ----------
+function kartInput(k: Kart, dt: number) {
+  let throttle = 0, brake = 0, steer = 0, drift = false;
+  if (k.isPlayer && !k.finished) {
+    const left = keys.ArrowLeft || keys.KeyA || touchState.left, right = keys.ArrowRight || keys.KeyD || touchState.right;
+    const up = keys.ArrowUp || keys.KeyW, down = keys.ArrowDown || keys.KeyS || touchState.brake;
+    const target = (right ? 1 : 0) - (left ? 1 : 0);
+    k.steer += THREE.MathUtils.clamp(target - k.steer, -dt * 7, dt * 7);
+    steer = k.steer;
+    throttle = up || (autoGas && !down) ? 1 : 0; brake = down ? 1 : 0;
+    drift = !!(keys.KeyX || keys.KeyC || touchState.drift);
+    driftHeld = drift;
+    if (firePressed) { firePressed = false; if (k.item && k.rolling <= 0) useItem(k); }
+  } else {
+    // AI
+    k.laneTimer -= dt;
+    if (k.laneTimer <= 0) { k.laneTimer = 2 + Math.random() * 3; k.laneTarget = (Math.random() * 2 - 1) * (HALF_W - 3); }
+    for (const h of hazards) { const ah = track.delta(k.s, h.s); if (ah > 0 && ah < 30 && Math.abs(h.d - k.laneTarget) < h.r + 2.5) k.laneTarget = THREE.MathUtils.clamp(h.d + (h.d > 0 ? -1 : 1) * (h.r + 4), -HALF_W + 2, HALF_W - 2); }
+    if (!k.item && k.rolling <= 0) for (const b of track.itemBoxes) { const ah = track.delta(k.s, b.s); if (ah > 5 && ah < 50 && b.respawn <= 0) { if (Math.abs(b.d - k.d) < 6) { k.laneTarget = b.d; } break; } }
+    if (k.blind > 0) k.laneTarget = THREE.MathUtils.clamp(k.d + k.swerve * 6, -HALF_W + 1, HALF_W - 1);
+    const look = Math.max(10, k.speed * 0.45);
+    const kAhead = (track.curvatureAt(k.s + look * 0.5) + track.curvatureAt(k.s + look)) * 0.5;
+    const desiredYaw = THREE.MathUtils.clamp((k.laneTarget - k.d) * 0.06, -0.35, 0.35);
+    const rate = kAhead * k.speed * Math.cos(k.yaw) + (desiredYaw - k.yaw) * 3.2;
+    steer = THREE.MathUtils.clamp(rate / k.turn, -1.25, 1.25);
+    k.steer = THREE.MathUtils.clamp(steer, -1, 1);
+    const vCurve = (k.turn * 1.1) / Math.max(0.0001, Math.abs(track.curvatureAt(k.s + look)));
+    throttle = k.speed < vCurve ? 1 : 0; brake = k.speed > vCurve * 1.12 ? 0.6 : 0;
+    if (k.item && k.rolling <= 0) {
+      k.useTimer -= dt;
+      let go = k.useTimer <= 0;
+      if (k.item === "bazooka") go = go && (karts.some(o => o !== k && track.delta(k.s, o.s) > 5 && track.delta(k.s, o.s) < 70 && Math.abs(o.d - k.d) < 3.5) || k.useTimer < -6);
+      if (k.item === "dabs" || k.item === "joint") go = go && (karts.some(o => o !== k && track.delta(o.s, k.s) > 3 && track.delta(o.s, k.s) < 40) || k.useTimer < -5);
+      if (go) useItem(k);
+    }
+  }
+  return { throttle, brake, steer, drift };
+}
+
+function updateKart(k: Kart, dt: number, t: number, racing: boolean) {
+  const inp = racing ? kartInput(k, dt) : { throttle: 0, brake: 0, steer: 0, drift: false };
+  // timers
+  k.boost = Math.max(0, k.boost - dt); k.sticky = Math.max(0, k.sticky - dt); k.hazed = Math.max(0, k.hazed - dt);
+  k.invuln = Math.max(0, k.invuln - dt); k.bumpCd = Math.max(0, k.bumpCd - dt);
+  if (k.blind > 0) { k.blind -= dt; if (k.blind <= 0 && k.isPlayer) peelPapers(); }
+  // hop / vertical
+  k.vy -= 30 * dt; k.hop = Math.max(0, k.hop + k.vy * dt); if (k.hop <= 0) k.vy = 0;
+  let max = k.maxSpeed;
+  if (!k.isPlayer && !k.finished) { const gap = track.length * 0 + (player.s - k.s); max *= 1 + THREE.MathUtils.clamp(gap / 350, -0.08, 0.12); }
+  if (k.boost > 0) max *= 1.38; if (k.sticky > 0) max *= 0.38; if (k.hazed > 0) max *= 0.6; if (k.blind > 0 && !k.isPlayer) max *= 0.75;
+  if (Math.abs(k.d) > HALF_W) max *= 0.85; // on curb
+  if (k.spin > 0) {
+    k.spin -= dt; k.spinAngle += dt * 15; k.speed *= Math.exp(-2.5 * dt);
+    if (k.spin <= 0) { k.spinAngle = 0; }
+  } else {
+    if (k.boost > 0) k.speed += 60 * dt;
+    if (inp.throttle) k.speed += k.accel * dt * (k.speed < max * 0.5 ? 1.3 : 1);
+    else k.speed -= 7 * dt;
+    if (inp.brake) k.speed -= 38 * inp.brake * dt;
+    if (k.speed > max) k.speed = Math.max(max, k.speed - 45 * dt);
+    if (k.speed < -12) k.speed = -12;
+    if (!inp.throttle && !inp.brake && Math.abs(k.speed) < 1) k.speed = 0;
+    // drift
+    if (inp.drift && !k.drifting && Math.abs(inp.steer) > 0.3 && k.speed > 18 && k.hop <= 0) { k.drifting = true; k.driftDir = Math.sign(inp.steer); k.driftTime = 0; k.vy = 5; }
+    if (k.drifting && (!inp.drift || k.speed < 12)) {
+      if (k.driftTime > 0.9) { k.boost = Math.max(k.boost, k.driftTime > 1.8 ? 1.5 : 0.9); if (k.isPlayer) { sfx.turbo(); showBanner(k.driftTime > 1.8 ? "SUPER TURBO!" : "MINI-TURBO!"); } }
+      k.drifting = false; k.driftTime = 0;
+    }
+    let yawRate: number;
+    const grip = Math.min(1, Math.abs(k.speed) / 14) * Math.sign(k.speed || 1);
+    if (k.drifting) { k.driftTime += dt; yawRate = k.turn * (k.driftDir * 0.95 + inp.steer * 0.55) * grip; }
+    else yawRate = inp.steer * k.turn * grip * (k.sticky > 0 ? 0.6 : 1);
+    if (k.blind > 0 && !k.isPlayer) yawRate += Math.sin(t * 7 + k.idx) * 0.8;
+    if (k.sticky > 0) yawRate += Math.sin(t * 16 + k.idx) * 0.6;
+    k.yaw += yawRate * dt;
+  }
+  const dsF = k.speed * Math.cos(k.yaw) * dt;
+  k.yaw -= track.curvatureAt(k.s) * dsF;
+  k.yaw = THREE.MathUtils.clamp(k.yaw, -1.35, 1.35);
+  k.s += dsF; k.d += k.speed * Math.sin(k.yaw) * dt;
+  // walls
+  const lim = HALF_W + 1.4;
+  if (Math.abs(k.d) > lim) {
+    const sg = Math.sign(k.d); k.d = sg * lim;
+    if (Math.sign(k.yaw) === sg) k.yaw *= -0.25;
+    if (k.bumpCd <= 0 && k.speed > 10) { k.speed *= 0.72; k.bumpCd = 0.4; if (k.isPlayer) { sfx.bump(); shake = Math.max(shake, 0.3); }
+      const p = trackPoint(k.s, k.d, 0.8); for (let i = 0; i < 8; i++) fx.emit(p, new THREE.Vector3((Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8), new THREE.Color(0xffee88), 0.5, 0.4, 0, 0.95, 10); }
+  }
+  if (k.drifting && k.isPlayer === false && Math.random() < 0.02) k.drifting = false;
+  // drift sparks
+  if (k.drifting) {
+    const col = new THREE.Color(k.driftTime > 1.8 ? 0xff2bd6 : k.driftTime > 0.9 ? 0xff8800 : 0x00f0ff);
+    for (const sx of [-1.2, 1.2]) { const p = tmpV.copy(k.pos).addScaledVector(k.fwd, -1.4); track.sample(k.s, sm); p.addScaledVector(sm.right, sx); fx.emit(p, new THREE.Vector3((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4), col, 0.45, 0.3, 0, 0.95, 12); }
+  }
+  if (k.boost > 0) { const p = tmpV.copy(k.pos).addScaledVector(k.fwd, -2.6); p.y += 0.8; fx.emit(p, k.fwd.clone().multiplyScalar(-6), new THREE.Color(0xff9900), 0.9, 0.25, -1, 0.9, 0); }
+  // joint smoke trail
+  if (k.jointTimer > 0) {
+    k.jointTimer -= dt; k.jointEmit -= dt;
+    if (k.jointEmit <= 0) { k.jointEmit = 0.11; hazards.push({ kind: "smoke", s: k.s - 3, d: k.d, r: 3.4, life: 4, owner: k, age: 0 }); }
+  }
+  // boost pads
+  for (const p of track.boostPads) {
+    const a = track.delta(p.s, k.s);
+    if (a >= 0 && a <= p.len && Math.abs(k.d - p.d) < p.halfW + 0.6) { if (k.boost < 0.5 && k.isPlayer) sfx.boost(); k.boost = Math.max(k.boost, 1.1); }
+  }
+  // item boxes
+  for (const b of track.itemBoxes) {
+    if (b.respawn > 0) continue;
+    if (Math.abs(track.delta(k.s, b.s)) < 2 && Math.abs(k.d - b.d) < 2.2) {
+      b.respawn = 2.5;
+      const p = b.mesh.position; for (let i = 0; i < 18; i++) fx.emit(p, new THREE.Vector3().randomDirection().multiplyScalar(9), new THREE.Color(i % 2 ? 0xffd700 : 0x39ff14), 0.7, 0.5, 0, 0.93, 5);
+      if (!k.item && k.rolling <= 0) { k.rolling = k.isPlayer ? 1.3 : 0.8; if (k.isPlayer) sfx.item(); }
+    }
+  }
+  if (k.rolling > 0) {
+    k.rolling -= dt;
+    if (k.isPlayer) { rollTick -= dt; if (rollTick <= 0) { rollTick = 0.08; setItemHud(WEAPONS[Math.floor(Math.random() * 6)].id, true); sfx.roll(); } }
+    if (k.rolling <= 0) { k.item = rollItem(k.place); k.useTimer = 1 + Math.random() * 4; if (k.isPlayer) { setItemHud(k.item, false); sfx.got(); showBanner(weaponInfo(k.item).name + "!"); } }
+  }
+  // laps / finish
+  if (racing && !k.finished) {
+    const lap = Math.floor(k.s / L);
+    if (lap > k.lastLap) { k.lastLap = lap; if (k.isPlayer && lap < LAPS && lap >= 1) { sfx.lap(); showBanner(lap === LAPS - 1 ? "FINAL LAP!" : "LAP " + (lap + 1)); } }
+    if (k.s >= LAPS * L) { k.finished = true; k.finishTime = raceTime; if (k.isPlayer) onPlayerFinish(); }
+  }
+}
+
+function collideKarts() {
+  for (let i = 0; i < karts.length; i++) for (let j = i + 1; j < karts.length; j++) {
+    const a = karts[i], b = karts[j];
+    const ds = track.delta(a.s, b.s), dd = b.d - a.d;
+    if (Math.abs(ds) < 3.2 && Math.abs(dd) < 2.2) {
+      const push = (2.2 - Math.abs(dd)) * 0.5 * (dd >= 0 ? 1 : -1);
+      const wa = a.hero.heavy ? 0.3 : 0.5, wb = b.hero.heavy ? 0.3 : 0.5;
+      a.d -= push * wb * 1.6; b.d += push * wa * 1.6;
+      if (Math.abs(ds) < 2.5) { const front = ds > 0 ? b : a, back = ds > 0 ? a : b; back.speed = Math.min(back.speed, front.speed * 0.98); }
+      if ((a.isPlayer || b.isPlayer) && a.bumpCd <= 0) { sfx.bump(); a.bumpCd = 0.3; }
+    }
+  }
+}
+
+function updateHazards(dt: number) {
+  for (const h of hazards) {
+    h.life -= dt; h.age += dt;
+    if (h.kind === "smoke") {
+      if (Math.random() < dt * 14) { const p = trackPoint(h.s + (Math.random() - 0.5) * 3, h.d + (Math.random() - 0.5) * 3, 0.8 + Math.random()); smokeFx.emit(p, new THREE.Vector3((Math.random() - 0.5), 1 + Math.random() * 1.5, (Math.random() - 0.5)), new THREE.Color().setHSL(0.3, 0.6, 0.75 + Math.random() * 0.2), 2.5 + Math.random() * 2, 1.6, 2.2, 0.98, 0); }
+    } else if (h.mesh) { const sc = h.life < 1 ? h.life : Math.min(1, h.age * 5); h.mesh.scale.setScalar(Math.max(0.01, sc)); }
+    for (const k of karts) {
+      if (k.finished || (k === h.owner && h.age < 1.2)) continue;
+      const ds = track.delta(h.s, k.s), dd = k.d - h.d;
+      if (ds * ds + dd * dd < (h.r + 1) * (h.r + 1) && k.hop < 1.5) {
+        if (h.kind === "dab") {
+          if (k.sticky <= 0 && k.invuln <= 0) { k.sticky = 1.6; k.speed *= 0.55; if (k.isPlayer) { sfx.splat(); showGoo(); showBanner("STUCK IN THE DAB!"); } h.life = Math.min(h.life, 6); }
+        } else {
+          if (k.hazed <= 0 && k.invuln <= 0 && k.isPlayer) showBanner("HAZED!");
+          if (k.invuln <= 0) k.hazed = Math.max(k.hazed, 0.9);
+        }
+      }
+    }
+  }
+  hazards = hazards.filter(h => { if (h.life <= 0) { if (h.mesh) scene.remove(h.mesh); return false; } return true; });
+}
+let gooT = 0;
+function showGoo() { const g = $("goo"); g.classList.remove("hidden"); g.style.animation = "none"; void g.offsetWidth; g.style.animation = ""; gooT = 2.2; }
+function peelPapers() { const p = $("papers"); p.classList.add("peel"); setTimeout(() => { p.classList.add("hidden"); p.classList.remove("peel"); papersShown = false; }, 650); }
+
+function updateProjectiles(dt: number) {
+  for (const p of projs) {
+    p.life -= dt;
+    if (p.kind === "torpedo" && p.target) {
+      const tgt = p.target; const ahead = track.delta(p.s, tgt.s);
+      p.d += THREE.MathUtils.clamp(tgt.d - p.d, -14 * dt, 14 * dt);
+      p.v = Math.max(p.v, tgt.speed + 22);
+      if (Math.abs(ahead) < 2.6 && Math.abs(tgt.d - p.d) < 2.5) { explode(tgt.s, tgt.d, 5, p.owner, tgt); p.life = 0; continue; }
+      if (tgt.finished) p.life = Math.min(p.life, 0.01);
+    }
+    p.s += p.v * dt;
+    if (p.kind === "bomb") { p.vh -= 26 * dt; p.h += p.vh * dt; if (p.h < 0.6) { p.h = 0.6; p.vh = Math.abs(p.vh) * 0.4; p.v *= 0.7; } }
+    if (p.kind !== "torpedo") {
+      for (const k of karts) {
+        if (k === p.owner || k.finished) continue;
+        if (Math.abs(track.delta(p.s, k.s)) < 2.4 && Math.abs(k.d - p.d) < 2.3) { explode(p.s, p.d, p.kind === "bomb" ? 10 : 4.5, p.owner, k); p.life = 0; break; }
+      }
+    }
+    if (p.life <= 0 && p.kind === "bomb" && p.mesh.parent) explode(p.s, p.d, 10, p.owner);
+    else if (p.life <= 0 && p.kind === "rocket" && p.mesh.parent) explode(p.s, p.d, 3, p.owner);
+    // visuals
+    track.sample(p.s, sm);
+    p.mesh.position.copy(sm.pos).addScaledVector(sm.right, p.d).addScaledVector(sm.up, p.h);
+    p.mesh.up.copy(sm.up); p.mesh.lookAt(tmpV.copy(p.mesh.position).add(sm.tan));
+    if (p.kind === "bomb") p.mesh.rotateX(-performance.now() * 0.01 % (Math.PI * 2));
+    const col = p.kind === "rocket" ? new THREE.Color(0x39ff14) : p.kind === "torpedo" ? new THREE.Color(0xb026ff) : new THREE.Color(0xff5500);
+    fx.emit(tmpV.copy(p.mesh.position).addScaledVector(sm.tan, -1.4), new THREE.Vector3((Math.random() - .5) * 2, Math.random() * 2, (Math.random() - .5) * 2), col, p.kind === "bomb" ? 0.6 : 1.0, 0.45, 1, 0.95, 0);
+  }
+  projs = projs.filter(p => { if (p.life <= 0) { scene.remove(p.mesh); return false; } return true; });
+  for (const b of blasts) {
+    b.t += dt; const f = b.t / 0.6; const r = b.max * (1 - Math.pow(1 - Math.min(1, f), 3));
+    b.mesh.scale.setScalar(Math.max(0.01, r)); (b.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.8 * (1 - f));
+    b.ring.scale.setScalar(Math.max(0.01, r * 1.25)); (b.ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 * (1 - f));
+  }
+  blasts = blasts.filter(b => { if (b.t > 0.6) { scene.remove(b.mesh); scene.remove(b.ring); (b.mesh.geometry as THREE.BufferGeometry).dispose(); return false; } return true; });
+}
+
+// ---------- camera ----------
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+let camRoll = 0, camFov = 70;
+function camTargets(outPos: THREE.Vector3, outLook: THREE.Vector3) {
+  track.sample(player.s, sm);
+  const heading = tmpV.copy(sm.tan).multiplyScalar(Math.cos(player.yaw * 0.7)).addScaledVector(sm.right, Math.sin(player.yaw * 0.7)); heading.y *= 0.5; heading.normalize();
+  outPos.copy(player.pos).addScaledVector(heading, -9.5); outPos.y += 4.4;
+  outLook.copy(player.pos).addScaledVector(heading, 7); outLook.y += 1.6;
+}
+function snapCamera() { camTargets(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }
+function updateCamera(dt: number, t: number) {
+  const tp = new THREE.Vector3(), tl = new THREE.Vector3(); camTargets(tp, tl);
+  const k = 1 - Math.exp(-dt * 7);
+  camPos.lerp(tp, k); camLook.lerp(tl, 1 - Math.exp(-dt * 12));
+  // keep camera above road
+  const minY = player.pos.y + 1.5; if (camPos.y < minY) camPos.y = minY;
+  camera.position.copy(camPos);
+  if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2.2); }
+  camera.up.set(0, 1, 0); camera.lookAt(camLook);
+  const rollT = -player.steer * 0.05 - (player.drifting ? player.driftDir * 0.06 : 0);
+  camRoll += (rollT - camRoll) * Math.min(1, dt * 5); camera.rotateZ(camRoll);
+  const fovT = 70 + (player.boost > 0 ? 12 : 0) + Math.min(6, Math.max(0, player.speed - 40) * 0.2);
+  camFov += (fovT - camFov) * Math.min(1, dt * 4); camera.fov = camFov; camera.updateProjectionMatrix();
+  track.sky.position.copy(camera.position);
+  void t;
+}
+
+// ---------- minimap ----------
+const mm = $("minimap") as HTMLCanvasElement, mctx = mm.getContext("2d")!;
+let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+for (const p of track.pos) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+const mScale = 260 / Math.max(maxX - minX, maxZ - minZ);
+const mx = (x: number) => 150 + (x - (minX + maxX) / 2) * mScale, mz = (z: number) => 150 + (z - (minZ + maxZ) / 2) * mScale;
+const mmBase = document.createElement("canvas"); mmBase.width = mmBase.height = 300;
+{ const g = mmBase.getContext("2d")!; g.lineJoin = "round"; g.beginPath(); track.pos.forEach((p, i) => i ? g.lineTo(mx(p.x), mz(p.z)) : g.moveTo(mx(p.x), mz(p.z))); g.closePath();
+  g.strokeStyle = "rgba(255,43,214,0.6)"; g.lineWidth = 16; g.stroke(); g.strokeStyle = "#1a0a2a"; g.lineWidth = 10; g.stroke(); g.strokeStyle = "#00f0ff"; g.lineWidth = 2; g.stroke();
+  const s0 = track.pos[0]; g.fillStyle = "#fff"; g.fillRect(mx(s0.x) - 7, mz(s0.z) - 2, 14, 4); }
+function drawMinimap() {
+  mctx.clearRect(0, 0, 300, 300); mctx.drawImage(mmBase, 0, 0);
+  for (const h of hazards) { const p = trackPoint(h.s, h.d, 0); mctx.fillStyle = h.kind === "dab" ? "#ffb020" : "rgba(200,255,200,0.5)"; mctx.beginPath(); mctx.arc(mx(p.x), mz(p.z), h.kind === "dab" ? 4 : 3, 0, 7); mctx.fill(); }
+  for (const p of projs) { const q = p.mesh.position; mctx.fillStyle = p.kind === "torpedo" ? "#b026ff" : p.kind === "rocket" ? "#39ff14" : "#ff5500"; mctx.fillRect(mx(q.x) - 3, mz(q.z) - 3, 6, 6); }
+  for (const k of karts) { if (k === player) continue; mctx.fillStyle = "#" + k.hero.glow.toString(16).padStart(6, "0"); mctx.strokeStyle = "#000"; mctx.lineWidth = 2; mctx.beginPath(); mctx.arc(mx(k.pos.x), mz(k.pos.z), 7, 0, 7); mctx.fill(); mctx.stroke(); }
+  mctx.fillStyle = "#fff"; mctx.strokeStyle = "#ff2bd6"; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(mx(player.pos.x), mz(player.pos.z), 10, 0, 7); mctx.fill(); mctx.stroke();
+}
+
+// ---------- HUD ----------
+const hudCache: Record<string, string> = {};
+function setText(id: string, html: string) { if (hudCache[id] !== html) { hudCache[id] = html; $(id).innerHTML = html; } }
+function fmt(t: number) { const m = Math.floor(t / 60), s = t - m * 60; return m + ":" + (s < 10 ? "0" : "") + s.toFixed(2); }
+function updateHud() {
+  setText("hud-pos", ORD[player.place] + "<small>/6</small>");
+  setText("hud-lap", Math.min(LAPS, Math.max(1, Math.floor(player.s / L) + 1)) + "/" + LAPS);
+  setText("hud-time", fmt(raceTime));
+  setText("hud-speed", String(Math.round(Math.abs(player.speed) * 2.4)));
+  const locked = projs.some(p => p.kind === "torpedo" && p.target === player);
+  $("lock-warn").classList.toggle("hidden", !locked);
+  $("haze").classList.toggle("hidden", !(player.hazed > 0));
+  $("boostfx").classList.toggle("hidden", !(player.boost > 0));
+  if (player.blind > 0 && !papersShown) showPapers();
+}
+
+function onPlayerFinish() {
+  finishDelay = 3.5;
+  const pl = places().indexOf(player);
+  showBanner(pl === 0 ? "🏆 YOU WIN! 🏆" : "FINISH! " + ORD[pl]);
+  if (pl === 0) sfx.win(); else if (pl <= 2) sfx.lap(); else sfx.lose();
+}
+function showResults() {
+  mode = "results";
+  // estimate remaining finishers
+  for (const k of karts) if (!k.finished) { k.finished = true; k.finishTime = raceTime + Math.max(0, (LAPS * L - k.s)) / Math.max(20, k.maxSpeed * 0.9); }
+  const order = [...karts].sort((a, b) => a.finishTime - b.finishTime);
+  const pod = [1, 0, 2].map(i => order[i]).map((k, j) => { const p = [2, 1, 3][j]; return '<div class="pod p' + p + '"><img src="' + asset(k.hero.portrait) + '" alt=""/><div>' + k.hero.name + '</div><div class="blk">' + p + '</div></div>'; }).join("");
+  $("podium").innerHTML = pod;
+  $("result-table").innerHTML = order.map((k, i) => '<div class="' + (k.isPlayer ? "me" : "") + '">' + ORD[i] + " — " + k.hero.name + (k.isPlayer ? " (YOU)" : "") + " — " + fmt(k.finishTime) + "</div>").join("");
+  screen("results");
+}
+
+// ---------- main loop ----------
+let last = performance.now(), elapsed = 0, lastCount = -1;
+let frameAcc = 0, frameN = 0;
+function loop(now: number) {
+  requestAnimationFrame(loop);
+  let dt = (now - last) / 1000; last = now; if (dt > 0.1) dt = 0.1;
+  elapsed += dt;
+  // adaptive resolution
+  frameAcc += dt; frameN++;
+  if (frameAcc > 2.5) { const avg = frameAcc / frameN; if (avg > 0.024 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); applyLayout(); } frameAcc = 0; frameN = 0; }
+  track.update(elapsed, dt);
+  if (mode === "countdown" || mode === "race" || (mode === "results" && karts.length)) {
+    const racing = mode === "race" || mode === "results";
+    if (mode === "countdown") {
+      countdown -= dt; const c = Math.ceil(countdown - 1);
+      if (c !== lastCount) { lastCount = c; if (c >= 1) { setText("countdown", String(c)); sfx.count(); } else if (c === 0) { setText("countdown", "GO!"); sfx.go(); mode = "race"; } }
+    } else if (countdown > -1) { countdown -= dt; if (countdown <= -1) setText("countdown", ""); }
+    const steps = dt > 1 / 45 ? 2 : 1; const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      for (const k of karts) updateKart(k, h, elapsed, racing && mode !== "countdown");
+      collideKarts();
+    }
+    if (mode === "race") raceTime += dt;
+    updateHazards(dt); updateProjectiles(dt);
+    places();
+    for (const k of karts) placeKart(k, elapsed);
+    updateCamera(dt, elapsed);
+    if (mode !== "results") { updateHud(); drawMinimap(); }
+    engine(Math.min(1, Math.abs(player.speed) / 60), mode === "race");
+    if (finishDelay > 0) { finishDelay -= dt; if (finishDelay <= 0) showResults(); }
+    if (gooT > 0) { gooT -= dt; if (gooT <= 0) $("goo").classList.add("hidden"); }
+  } else if (mode === "paused") {
+    engine(0, false);
+  } else {
+    // attract-mode flyover camera
+    const s = elapsed * 25; track.sample(s, sm);
+    camera.position.copy(sm.pos).addScaledVector(sm.right, Math.sin(elapsed * 0.3) * 18).add(new THREE.Vector3(0, 12 + Math.sin(elapsed * 0.5) * 5, 0));
+    camera.up.set(0, 1, 0); camera.lookAt(track.point(s + 40, 0, 2)); camera.fov = 70; camera.updateProjectionMatrix();
+    track.sky.position.copy(camera.position);
+    engine(0, false);
+  }
+  if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $("banner-msg").classList.remove("show"); }
+  fx.update(dt); smokeFx.update(dt);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, track, renderer, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); } };
+export type { Hero };

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#14001f" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>ChillBlazer: Cosmic Kush Kart</title>
+<link rel="icon" href="./assets/portrait-chillblazer.png" />
+</head>
+<body>
+<div id="app">
+  <div id="game"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div class="hud-badge"><img id="hud-portrait" alt="" /></div>
+      <div class="hud-cell"><span class="lbl">POS</span><span id="hud-pos" class="big">1st<small>/6</small></span></div>
+      <div class="hud-cell"><span class="lbl">LAP</span><span id="hud-lap" class="big">1/3</span></div>
+      <div class="hud-cell"><span class="lbl">TIME</span><span id="hud-time">0:00.00</span></div>
+      <div class="hud-cell"><span class="lbl">SPEED</span><span id="hud-speed">0</span></div>
+      <div id="item-box"><img id="item-img" alt="" /><span id="item-none">?</span></div>
+      <div class="hud-btns">
+        <button id="btn-sound" class="hb" title="Sound">🔊</button>
+        <button id="btn-gas" class="hb on" title="Auto-Gas">⛽ AUTO</button>
+        <button id="btn-fs" class="hb" title="Full Screen + Landscape">⛶</button>
+        <button id="btn-pause" class="hb" title="Menu">☰</button>
+      </div>
+    </div>
+    <canvas id="minimap" width="300" height="300"></canvas>
+    <div id="banner-msg"></div>
+    <div id="lock-warn" class="hidden">⚠ TORPEDO LOCK-ON! ⚠</div>
+    <div id="countdown"></div>
+    <div id="goo" class="hidden"></div>
+    <div id="papers" class="hidden"><div class="paper p1"></div><div class="paper p2"></div><div class="paper p3"></div><div class="blind-txt">BLINDED!</div></div>
+    <div id="haze" class="hidden"></div>
+    <div id="boostfx" class="hidden"></div>
+
+    <div id="touch">
+      <div class="tleft">
+        <button class="tb steer" data-k="left">◀ LEFT</button>
+        <button class="tb steer" data-k="right">RIGHT ▶</button>
+      </div>
+      <div class="tright">
+        <button class="tb small" data-k="brake">BRAKE</button>
+        <button class="tb small" data-k="drift">DRIFT</button>
+        <button class="tb fire" data-k="fire"><img id="fire-img" alt="" /><span>FIRE</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MENUS -->
+  <div id="menu" class="screen">
+    <div class="menu-inner">
+      <img src="./assets/title-banner.png" id="title-banner" alt="ChillBlazer: Cosmic Kush Kart" />
+      <div class="menu-row">
+        <button id="btn-play" class="big-btn">▶ PLAY</button>
+        <button id="btn-guide" class="big-btn alt">🎯 WEAPONS</button>
+        <button id="btn-fs2" class="big-btn alt">⛶ FULL SCREEN</button>
+      </div>
+      <p class="hint">Desktop: Arrows/WASD · Space/Shift fire · X/C drift (hold for mini-turbo) · R restart<br/>Phone: hold sideways · tap FULL SCREEN for landscape lock</p>
+    </div>
+  </div>
+
+  <div id="select" class="screen hidden">
+    <h2 class="neon">CHOOSE YOUR BLAZER</h2>
+    <div id="cards"></div>
+    <div class="menu-row"><button id="btn-back" class="big-btn alt">◀ BACK</button><button id="btn-go" class="big-btn">🏁 RACE!</button></div>
+  </div>
+
+  <div id="guide" class="screen hidden">
+    <h2 class="neon">WEAPON GUIDE</h2>
+    <div id="guide-list"></div>
+    <div class="menu-row"><button id="btn-guide-back" class="big-btn alt">◀ BACK</button></div>
+  </div>
+
+  <div id="results" class="screen hidden">
+    <h2 class="neon">RACE RESULTS</h2>
+    <div id="podium"></div>
+    <div id="result-table"></div>
+    <div class="menu-row"><button id="btn-again" class="big-btn">↻ RACE AGAIN</button><button id="btn-change" class="big-btn alt">👤 CHANGE HERO</button></div>
+  </div>
+
+  <div id="pausemenu" class="screen hidden">
+    <h2 class="neon">PAUSED</h2>
+    <div class="menu-row col"><button id="btn-resume" class="big-btn">▶ RESUME</button><button id="btn-restart" class="big-btn alt">↻ RESTART</button><button id="btn-quit" class="big-btn alt">⌂ MAIN MENU</button></div>
+  </div>
+
+  <div id="rotate-hint" class="hidden"><div>📱↻<br/>Turn your phone sideways<br/><small>(or tap Full Screen)</small></div></div>
+  <div id="loading" class="screen"><div class="neon">LOADING THE COSMOS…</div></div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
