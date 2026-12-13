@@ -72,7 +72,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 .hud-btns { display: flex; gap: 4px; }
 .hb { pointer-events: auto; font: 700 clamp(11px, calc(var(--vw, 1vw) * 1.4), 15px) sans-serif; background: #2a0a40; border: 2px solid #7a3aa8; color: #fff; border-radius: 8px; padding: 5px 7px; cursor: pointer; }
 .hb.on { border-color: #39ff14; color: #b6ff9c; }
-#minimap { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + clamp(52px, calc(var(--vw, 1vw) * 8), 74px)); right: max(8px, env(safe-area-inset-right)); width: clamp(100px, calc(var(--vw, 1vw) * 17), 190px); height: clamp(100px, calc(var(--vw, 1vw) * 17), 190px);
+#minimap { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: auto; bottom: auto; width: clamp(120px, calc(var(--vw, 1vw) * 10), 132px); height: clamp(120px, calc(var(--vw, 1vw) * 10), 132px);
   background: rgba(10,0,25,.55); border: 2px solid #00f0ff; border-radius: 50%; box-shadow: 0 0 12px #00f0ff88; }
 #banner-msg { position: absolute; top: 30%; width: 100%; text-align: center; font: 900 clamp(26px, calc(var(--vw, 1vw) * 6), 70px) "Trebuchet MS", sans-serif; color: #fff;
   text-shadow: 0 0 10px #ff2bd6, 0 0 24px #39ff14; opacity: 0; transition: opacity .25s; }
@@ -229,8 +229,10 @@ body.short .ct img { width: calc(var(--vh, 1vh) * 15); }
 body.autogas .tb.gas { animation: autoglow 1.4s ease-in-out infinite; }
 @keyframes autoglow { 50% { box-shadow: 0 0 30px #ffe14a, 0 0 44px #39ff14aa, inset 0 4px 10px rgba(255,255,255,.35); border-color: #ffe14a; } }
 body.short .tb.gas { height: clamp(92px, calc(var(--vh, 1vh) * 27), 120px); }
-/* keep the minimap clear of the FIRE button on short (sideways phone) screens */
-body.short.touch #minimap { right: calc(max(10px, env(safe-area-inset-right)) + clamp(200px, calc(var(--vw, 1vw) * 28), 260px)); }
+/* minimap: tucked into the top-left corner on short (sideways phone) screens, clear of the centred HUD pill */
+body.short #minimap { top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); width: clamp(92px, calc(var(--vh, 1vh) * 26), 108px); height: clamp(92px, calc(var(--vh, 1vh) * 26), 108px); }
+@media (max-width: 900px) and (min-width: 521px) { #minimap { width: 104px; height: 104px; } }
+@media (max-width: 700px) { #minimap { width: clamp(84px, calc(var(--vw, 1vw) * 22), 104px); height: clamp(84px, calc(var(--vw, 1vw) * 22), 104px); } }
 
 /* v6: music selector */
 #music-toast { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + clamp(66px, calc(var(--vw, 1vw) * 9), 92px)); left: 50%; transform: translateX(-50%); z-index: 12; pointer-events: none; opacity: 0; transition: opacity .25s;
