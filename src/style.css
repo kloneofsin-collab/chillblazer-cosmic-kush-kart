@@ -203,3 +203,25 @@ body.short #select .card img { height: auto; aspect-ratio: 4 / 3; max-height: ca
 .ct { border-radius: 12px; padding: 3px 8px 3px 3px; }
 .ct img { width: clamp(52px, calc(var(--vh, 1vh) * 13), 96px); height: auto; aspect-ratio: 4 / 3; border-radius: 8px; object-position: center; }
 body.short .ct img { width: calc(var(--vh, 1vh) * 15); }
+
+/* v5: GAS pedal + ergonomic right-thumb cluster */
+.tright { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 10px 12px; align-items: end; justify-items: center; }
+.tright .drift { grid-column: 1; grid-row: 1; align-self: end; }
+.tright .fire { grid-column: 2; grid-row: 1; }
+.tright .brake { grid-column: 1; grid-row: 2; }
+.tb.gas { grid-column: 2; grid-row: 2; position: relative; width: clamp(84px, calc(var(--vw, 1vw) * 14), 124px); height: clamp(104px, calc(var(--vh, 1vh) * 30), 170px);
+  border-radius: 22px 22px 14px 14px / 34px 34px 14px 14px; border: 3px solid #39ff14; color: #eaffdf;
+  background: linear-gradient(180deg, rgba(90,255,40,.55), rgba(20,110,0,.7) 55%, rgba(6,40,0,.8));
+  box-shadow: 0 0 18px #39ff14aa, inset 0 4px 10px rgba(255,255,255,.35), inset 0 -8px 14px rgba(0,0,0,.45);
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12%; overflow: hidden; transform-origin: 50% 100%; transition: transform .06s, box-shadow .1s; }
+.tb.gas .pedal-grooves { position: absolute; left: 16%; right: 16%; top: 12%; height: 46%;
+  background: repeating-linear-gradient(180deg, rgba(255,255,255,.55) 0 4px, rgba(0,40,0,.35) 4px 11px); border-radius: 8px; opacity: .8; }
+.tb.gas .pedal-lbl { position: relative; font: 900 clamp(15px, calc(var(--vw, 1vw) * 2.4), 22px) "Trebuchet MS", sans-serif; letter-spacing: 2px; text-shadow: 0 0 8px #000, 0 0 12px #39ff14; }
+.tb.gas.pressed { background: linear-gradient(180deg, #d8ff6a, #39ff14 60%, #0f7a00); color: #062000; transform: scale(.96) translateY(3px) perspective(200px) rotateX(10deg);
+  box-shadow: 0 0 30px #b6ff3a, 0 0 60px #39ff14aa, inset 0 2px 6px rgba(0,0,0,.35); }
+.tb.gas.pressed .pedal-lbl { text-shadow: 0 0 6px #fff; }
+body.autogas .tb.gas { animation: autoglow 1.4s ease-in-out infinite; }
+@keyframes autoglow { 50% { box-shadow: 0 0 30px #ffe14a, 0 0 44px #39ff14aa, inset 0 4px 10px rgba(255,255,255,.35); border-color: #ffe14a; } }
+body.short .tb.gas { height: clamp(92px, calc(var(--vh, 1vh) * 27), 120px); }
+/* keep the minimap clear of the FIRE button on short (sideways phone) screens */
+body.short.touch #minimap { right: calc(max(10px, env(safe-area-inset-right)) + clamp(200px, calc(var(--vw, 1vw) * 28), 260px)); }

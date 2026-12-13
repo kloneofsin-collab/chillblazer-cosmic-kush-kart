@@ -24,7 +24,7 @@
       <div id="item-box"><img id="item-img" alt="" /><span id="item-none">?</span></div>
       <div class="hud-btns">
         <button id="btn-sound" class="hb" title="Sound">🔊</button>
-        <button id="btn-gas" class="hb on" title="Auto-Gas">⛽ AUTO</button>
+        <button id="btn-gas" class="hb" title="Auto-Gas">⛽ OFF</button>
         <button id="btn-fs" class="hb" title="Full Screen + Landscape">⛶</button>
         <button id="btn-pause" class="hb" title="Menu">☰</button>
       </div>
@@ -45,9 +45,10 @@
         <button class="tb steer" data-k="right">RIGHT ▶</button>
       </div>
       <div class="tright">
-        <button class="tb small" data-k="brake">BRAKE</button>
-        <button class="tb small" data-k="drift">DRIFT</button>
+        <button class="tb small drift" data-k="drift">DRIFT</button>
         <button class="tb fire" data-k="fire"><img id="fire-img" alt="" /><span>FIRE</span></button>
+        <button class="tb small brake" data-k="brake">BRAKE</button>
+        <button class="tb gas" data-k="gas"><span class="pedal-grooves"></span><span class="pedal-lbl">GAS</span></button>
       </div>
     </div>
   </div>
@@ -61,7 +62,7 @@
         <button id="btn-guide" class="big-btn alt">🎯 WEAPONS</button>
         <button id="btn-fs2" class="big-btn alt">⛶ FULL SCREEN</button>
       </div>
-      <p class="hint">Desktop: Arrows/WASD · Space/Shift fire · X/C drift (hold for mini-turbo) · R restart<br/>Phone: hold sideways · tap FULL SCREEN for landscape lock</p>
+      <p class="hint">Desktop: Arrows/WASD (↑/W gas, ↓/S brake) · Space/Shift fire · X/C drift (hold for mini-turbo) · R restart<br/>Phone: hold sideways · tap FULL SCREEN for landscape lock</p>
     </div>
   </div>
 

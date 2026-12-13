@@ -79,7 +79,7 @@ let selected = 0;
 let karts: Kart[] = [];
 let player!: Kart;
 let raceTime = 0, countdown = 0, finishDelay = -1;
-let autoGas = true;
+let autoGas = false;
 let shake = 0;
 let L = track.length;
 
@@ -112,6 +112,9 @@ document.querySelectorAll<HTMLButtonElement>(".tb").forEach(b => {
   b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
   b.addEventListener("contextmenu", e => e.preventDefault());
 });
+function releaseTouch() { pointerKey.clear(); for (const k in touchState) touchState[k] = false; document.querySelectorAll(".tb.pressed").forEach(b => b.classList.remove("pressed")); }
+addEventListener("blur", releaseTouch);
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseTouch(); });
 host.addEventListener("pointerdown", () => initAudio());
 
 // ---------- UI setup ----------
@@ -175,7 +178,7 @@ $("btn-quit").onclick = () => { mode = "menu"; gp = null; clearRace(); screen("m
 $("btn-pause").onclick = () => togglePause();
 $("btn-fs").onclick = () => goFullscreenLandscape();
 $("btn-fs2").onclick = () => goFullscreenLandscape();
-$("btn-gas").onclick = () => { autoGas = !autoGas; $("btn-gas").classList.toggle("on", autoGas); $("btn-gas").textContent = autoGas ? "⛽ AUTO" : "⛽ OFF"; };
+$("btn-gas").onclick = () => { autoGas = !autoGas; $("btn-gas").classList.toggle("on", autoGas); document.body.classList.toggle("autogas", autoGas); $("btn-gas").textContent = autoGas ? "⛽ AUTO" : "⛽ OFF"; };
 function toggleMute() { setMuted(!isMuted()); $("btn-sound").textContent = isMuted() ? "🔇" : "🔊"; }
 $("btn-sound").onclick = () => { initAudio(); toggleMute(); };
 document.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { initAudio(); startMusic(); }));
@@ -381,7 +384,7 @@ function kartInput(k: Kart, dt: number) {
   let throttle = 0, brake = 0, steer = 0, drift = false;
   if (k.isPlayer && !k.finished) {
     const left = keys.ArrowLeft || keys.KeyA || touchState.left, right = keys.ArrowRight || keys.KeyD || touchState.right;
-    const up = keys.ArrowUp || keys.KeyW, down = keys.ArrowDown || keys.KeyS || touchState.brake;
+    const up = keys.ArrowUp || keys.KeyW || touchState.gas, down = keys.ArrowDown || keys.KeyS || touchState.brake;
     const target = (right ? 1 : 0) - (left ? 1 : 0);
     k.steer += THREE.MathUtils.clamp(target - k.steer, -dt * 7, dt * 7);
     steer = k.steer;
@@ -744,5 +747,5 @@ function loop(now: number) {
 }
 loadTrack(0);
 requestAnimationFrame(loop);
-(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single", cup = 0) => { raceMode = m; cupIdx = cup; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); } };
+(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single", cup = 0) => { raceMode = m; cupIdx = cup; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, get touch() { return touchState; }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); } };
 export type { Hero };
