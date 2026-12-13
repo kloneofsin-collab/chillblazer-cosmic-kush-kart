@@ -1,6 +1,12 @@
 # ChillBlazer: Cosmic Kush Kart (Three.js)
 
-Retro-trippy neon 3D kart racer built with **Three.js + Vite + TypeScript**. One track (Cosmic Kush Circuit), 6 playable heroes, 6 weapons, 5 AI rivals, 3 laps.
+Retro-trippy neon 3D kart racer built with **Three.js + Vite + TypeScript**. 4 tracks, 3 race classes (50cc Chill / 100cc Blazed / 150cc Cosmic), 6 playable heroes, 6 weapons, 5 AI rivals, 3 laps.
+
+## Tracks
+- **Cosmic Kush Circuit** (Classic): neon cosmos, hills, hairpin & chicane
+- **Purple Haze Speedway** (Fast): synthwave skyway, long straights, laser arches, extra boost pads
+- **Emerald Jungle Drift** (Technical): bioluminescent rainforest, S-curves, double hairpin
+- **Rainbow Dab Highway** (Expert): floating rainbow road in deep space, roller-coaster drops, tight chicane
 
 ## Play
 - **Desktop:** Arrows / WASD to drive · Space or Shift to fire · X / C to drift (hold ~0.9s for a mini-turbo) · R restart · P / Esc pause · M mute

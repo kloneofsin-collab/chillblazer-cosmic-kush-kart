@@ -29,6 +29,7 @@
         <button id="btn-pause" class="hb" title="Menu">☰</button>
       </div>
     </div>
+    <div id="hud-track"></div>
     <canvas id="minimap" width="300" height="300"></canvas>
     <div id="banner-msg"></div>
     <div id="lock-warn" class="hidden">⚠ TORPEDO LOCK-ON! ⚠</div>
@@ -65,9 +66,11 @@
   </div>
 
   <div id="select" class="screen hidden">
-    <h2 class="neon">CHOOSE YOUR BLAZER</h2>
+    <div id="setup-top"><button id="btn-back" class="big-btn alt sm">◀ BACK</button><div id="class-pills"></div><button id="btn-go" class="big-btn sm">🏁 RACE!</button></div>
+    <div class="sec-lbl">TRACK</div>
+    <div id="track-cards"></div>
+    <div class="sec-lbl">HERO</div>
     <div id="cards"></div>
-    <div class="menu-row"><button id="btn-back" class="big-btn alt">◀ BACK</button><button id="btn-go" class="big-btn">🏁 RACE!</button></div>
   </div>
 
   <div id="guide" class="screen hidden">
@@ -78,9 +81,10 @@
 
   <div id="results" class="screen hidden">
     <h2 class="neon">RACE RESULTS</h2>
+    <div id="res-sub"></div>
     <div id="podium"></div>
     <div id="result-table"></div>
-    <div class="menu-row"><button id="btn-again" class="big-btn">↻ RACE AGAIN</button><button id="btn-change" class="big-btn alt">👤 CHANGE HERO</button></div>
+    <div class="menu-row"><button id="btn-again" class="big-btn">↻ RACE AGAIN</button><button id="btn-next" class="big-btn">NEXT TRACK ▶</button><button id="btn-change" class="big-btn alt">⚙ SETUP</button></div>
   </div>
 
   <div id="pausemenu" class="screen hidden">
