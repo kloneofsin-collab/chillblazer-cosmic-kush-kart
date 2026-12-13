@@ -2,21 +2,32 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let musicGain: GainNode | null = null;
 let muted = false;
-let musicTimer: number | undefined;
+let comp: DynamicsCompressorNode | null = null;
+let hold = false;
+const readyHooks: (() => void)[] = [];
 let engineOsc: OscillatorNode | null = null;
 let engineGain: GainNode | null = null;
 
+export function onAudioReady(f: () => void) { readyHooks.push(f); }
+export const getCtx = () => ctx;
+export const getMaster = () => master;
+export const getMusicBus = () => musicGain;
+/** pause/hide: suspend the whole audio graph (music + sfx) and stop initAudio from resuming it */
+export function setHold(h: boolean) { hold = h; if (!ctx) return; if (h) ctx.suspend(); else ctx.resume(); }
 export function initAudio() {
-  if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+  if (ctx) { if (ctx.state === "suspended" && !hold) ctx.resume(); readyHooks.forEach(f => f()); return; }
   try {
     const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
     ctx = new AC() as AudioContext;
-    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.5;
+    comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
+    master.connect(comp); comp.connect(ctx.destination);
     musicGain = ctx.createGain(); musicGain.gain.value = 0.22; musicGain.connect(master);
     engineOsc = ctx.createOscillator(); engineOsc.type = "sawtooth"; engineOsc.frequency.value = 50;
     const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500;
     engineGain = ctx.createGain(); engineGain.gain.value = 0;
     engineOsc.connect(lp); lp.connect(engineGain); engineGain.connect(master); engineOsc.start();
+    readyHooks.forEach(f => f());
   } catch { ctx = null; }
 }
 export function isMuted() { return muted; }
@@ -74,33 +85,3 @@ export const sfx = {
   lose: () => { [523, 466, 415, 349].forEach((f, i) => tone(f, 0.3, "triangle", 0.25, undefined, i * 0.2)); },
 };
 
-// upbeat retro chiptune loop
-const BASS = [45, 45, 52, 45, 48, 48, 55, 48, 43, 43, 50, 43, 47, 47, 52, 50];
-const ARP = [69, 72, 76, 72, 67, 71, 74, 71, 67, 70, 74, 70, 71, 74, 76, 79];
-const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
-let step = 0;
-export function startMusic() {
-  if (!ctx || musicTimer !== undefined) return;
-  const stepDur = 0.14;
-  let next = ctx.currentTime + 0.05;
-  musicTimer = window.setInterval(() => {
-    if (!ctx || !musicGain) return;
-    while (next < ctx.currentTime + 0.3) {
-      const d = next - ctx.currentTime;
-      const bar = Math.floor(step / 2) % 16;
-      if (step % 2 === 0) tone(mtof(BASS[bar]), stepDur * 1.8, "triangle", 0.5, undefined, d, musicGain);
-      tone(mtof(ARP[(step) % 16] + (Math.floor(step / 32) % 2 ? 12 : 0)), stepDur * 0.9, "square", 0.12, undefined, d, musicGain);
-      if (step % 4 === 2) noiseHat(d);
-      step++; next += stepDur;
-    }
-  }, 60);
-}
-function noiseHat(delay: number) {
-  if (!ctx || !musicGain) return;
-  const t = ctx.currentTime + delay; const len = Math.floor(ctx.sampleRate * 0.04);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate); const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const s = ctx.createBufferSource(); s.buffer = buf; const f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 6000;
-  const g = ctx.createGain(); g.gain.value = 0.25; s.connect(f); f.connect(g); g.connect(musicGain); s.start(t);
-}
-export function stopMusic() { if (musicTimer !== undefined) { clearInterval(musicTimer); musicTimer = undefined; } }

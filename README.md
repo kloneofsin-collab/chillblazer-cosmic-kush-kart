@@ -4,7 +4,7 @@ Retro-trippy neon 3D kart racer built with **Three.js + Vite + TypeScript**. 4 t
 
 ## Tracks
 - **Cosmic Kush Circuit** (Classic): neon cosmos, hills, hairpin & chicane
-- **Purple Haze Speedway** (Fast): synthwave skyway, long straights, laser arches, extra boost pads
+- **Purple Haze Speedway** (Fast): neon skyway, long straights, laser arches, extra boost pads
 - **Emerald Jungle Drift** (Technical): bioluminescent rainforest, S-curves, double hairpin
 - **Rainbow Dab Highway** (Expert): floating rainbow road in deep space, roller-coaster drops, tight chicane
 

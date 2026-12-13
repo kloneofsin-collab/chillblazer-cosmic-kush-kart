@@ -45,7 +45,7 @@ export const TRACKS: TrackDef[] = [
     },
   },
   {
-    id: "haze", name: "Purple Haze Speedway", tag: "FAST", vibe: "Synthwave skyway: blazing straights, laser arches, high-speed sweepers", accent: "#c04bff", laps: 3,
+    id: "haze", name: "Purple Haze Speedway", tag: "FAST", vibe: "Neon skyway: blazing straights, laser arches, high-speed sweepers", accent: "#c04bff", laps: 3,
     halfW: 14, scale: 1.25, yScale: 1.2, yOffset: 4,
     cp: [[0, 0, 0], [0, -200, 4], [0, -400, 12], [50, -520, 20], [180, -580, 24], [310, -530, 16], [370, -410, 8],
       [380, -280, 14], [350, -150, 22], [365, -20, 10], [340, 120, 4], [250, 220, 2], [120, 250, 8], [20, 200, 6], [-15, 100, 2]],

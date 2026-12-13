@@ -225,3 +225,11 @@ body.autogas .tb.gas { animation: autoglow 1.4s ease-in-out infinite; }
 body.short .tb.gas { height: clamp(92px, calc(var(--vh, 1vh) * 27), 120px); }
 /* keep the minimap clear of the FIRE button on short (sideways phone) screens */
 body.short.touch #minimap { right: calc(max(10px, env(safe-area-inset-right)) + clamp(200px, calc(var(--vw, 1vw) * 28), 260px)); }
+
+/* v6: music selector */
+#music-toast { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + clamp(66px, calc(var(--vw, 1vw) * 9), 92px)); left: 50%; transform: translateX(-50%); z-index: 12; pointer-events: none; opacity: 0; transition: opacity .25s;
+  font: 900 clamp(11px, calc(var(--vh, 1vh) * 2.8), 16px) sans-serif; color: #fff; background: rgba(20,0,40,.82); border: 2px solid #ff2bd6; border-radius: 999px; padding: 3px 14px; white-space: nowrap; box-shadow: 0 0 14px #ff2bd688; }
+#music-toast.show { opacity: 1; }
+#btn-music { min-width: 34px; }
+#btn-music-setup.sel b { color: #0a0016; }
+body.short #music-toast { left: 27%; top: calc(max(6px, env(safe-area-inset-top)) + 62px); }

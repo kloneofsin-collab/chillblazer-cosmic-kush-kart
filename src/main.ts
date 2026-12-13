@@ -5,7 +5,8 @@ import { Track } from "./track";
 import { TRACKS, CLASSES, CUPS, GP_POINTS } from "./tracks";
 import { VictoryStage } from "./podium";
 import { makeKart, Particles, type Kart } from "./kart";
-import { initAudio, sfx, setMuted, isMuted, startMusic, engine } from "./audio";
+import { initAudio, sfx, setMuted, isMuted, engine, setHold } from "./audio";
+import * as music from "./music";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
@@ -100,6 +101,7 @@ addEventListener("keydown", e => {
   if (e.code === "KeyR" && (mode === "race" || mode === "countdown")) startRace();
   if ((e.code === "Escape" || e.code === "KeyP") && (mode === "race" || mode === "paused")) togglePause();
   if (e.code === "KeyM") toggleMute();
+  if (e.code === "KeyN") cycleMusic();
   if (e.code === "Enter" && mode === "menu") showSelect();
   else if (e.code === "Enter" && mode === "select") startSetupRace();
 });
@@ -114,8 +116,9 @@ document.querySelectorAll<HTMLButtonElement>(".tb").forEach(b => {
 });
 function releaseTouch() { pointerKey.clear(); for (const k in touchState) touchState[k] = false; document.querySelectorAll(".tb.pressed").forEach(b => b.classList.remove("pressed")); }
 addEventListener("blur", releaseTouch);
-document.addEventListener("visibilitychange", () => { if (document.hidden) releaseTouch(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { releaseTouch(); setHold(true); } else if (mode !== "paused") setHold(false); });
 host.addEventListener("pointerdown", () => initAudio());
+["pointerdown", "touchstart", "keydown", "click"].forEach(ev => addEventListener(ev, () => initAudio(), { passive: true, capture: true }));
 
 // ---------- UI setup ----------
 function buildSelect() {
@@ -159,11 +162,11 @@ function buildGuide() {
 }
 buildGuide();
 function screen(id: string | null) { for (const s of ["menu", "select", "guide", "results", "pausemenu"]) $(s).classList.toggle("hidden", s !== id); }
-function showSelect() { initAudio(); endCeremony(); if (!track.group.parent) loadTrack(trackIdx); mode = "select"; buildSelect(); screen("select"); $("hud").classList.add("hidden"); }
+function showSelect() { initAudio(); music.scene("menu"); endCeremony(); if (!track.group.parent) loadTrack(trackIdx); mode = "select"; buildSelect(); screen("select"); $("hud").classList.add("hidden"); }
 $("btn-play").onclick = () => { if (isTouch) goFullscreenLandscape(); showSelect(); };
 $("btn-guide").onclick = () => screen("guide");
 $("btn-guide-back").onclick = () => screen("menu");
-$("btn-back").onclick = () => { mode = "menu"; screen("menu"); };
+$("btn-back").onclick = () => { mode = "menu"; screen("menu"); music.scene("menu"); };
 $("btn-go").onclick = () => startSetupRace();
 $("btn-change").onclick = () => showSelect();
 $("btn-gp-next").onclick = () => { if (gp) { gp.race++; startRace(); } };
@@ -173,18 +176,34 @@ $("btn-cer-setup").onclick = () => showSelect();
 $("btn-cer-more").onclick = () => $("cer-rest").classList.toggle("hidden");
 function startSetupRace() { if (raceMode === "circuit") gp = newGP(cupIdx); else gp = null; startRace(); }
 $("btn-resume").onclick = () => togglePause();
-$("btn-restart").onclick = () => startRace();
-$("btn-quit").onclick = () => { mode = "menu"; gp = null; clearRace(); screen("menu"); $("hud").classList.add("hidden"); };
+$("btn-restart").onclick = () => { setHold(false); startRace(); };
+$("btn-quit").onclick = () => { setHold(false); mode = "menu"; gp = null; clearRace(); screen("menu"); $("hud").classList.add("hidden"); music.scene("menu"); };
 $("btn-pause").onclick = () => togglePause();
 $("btn-fs").onclick = () => goFullscreenLandscape();
 $("btn-fs2").onclick = () => goFullscreenLandscape();
 $("btn-gas").onclick = () => { autoGas = !autoGas; $("btn-gas").classList.toggle("on", autoGas); document.body.classList.toggle("autogas", autoGas); $("btn-gas").textContent = autoGas ? "⛽ AUTO" : "⛽ OFF"; };
 function toggleMute() { setMuted(!isMuted()); $("btn-sound").textContent = isMuted() ? "🔇" : "🔊"; }
 $("btn-sound").onclick = () => { initAudio(); toggleMute(); };
-document.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { initAudio(); startMusic(); }));
+document.querySelectorAll("button").forEach(b => b.addEventListener("click", () => initAudio()));
+function updateMusicUI() {
+  const ch = music.getChoice();
+  $("btn-music").textContent = music.ICON[ch]; $("btn-music").title = "Music: " + music.LABEL[ch] + " (N)";
+  $("btn-music-setup").innerHTML = "<b>🎵 " + (ch === "auto" || ch === "off" ? music.LABEL[ch] : music.LABEL[ch]) + "</b><small>MUSIC</small>";
+  $("btn-music-setup").classList.toggle("sel", ch !== "auto");
+}
+let toastT = 0;
+function cycleMusic() {
+  initAudio(); music.cycleChoice(); updateMusicUI();
+  const ch = music.getChoice(); const t = $("music-toast"); t.textContent = music.ICON[ch] + " Music: " + (ch === "auto" ? "AUTO (" + music.LABEL[music.TRACK_GENRE[track.def.id] ?? "gfunk"] + ")" : music.LABEL[ch]);
+  t.classList.add("show"); clearTimeout(toastT); toastT = window.setTimeout(() => t.classList.remove("show"), 1800);
+  if (mode === "select" && ch !== "auto" && ch !== "off") music.preview(ch);
+}
+$("btn-music").onclick = () => cycleMusic();
+$("btn-music-setup").onclick = () => cycleMusic();
+updateMusicUI();
 function togglePause() {
-  if (mode === "race") { mode = "paused"; screen("pausemenu"); }
-  else if (mode === "paused") { mode = "race"; screen(null); }
+  if (mode === "race") { mode = "paused"; screen("pausemenu"); setHold(true); }
+  else if (mode === "paused") { mode = "race"; screen(null); setHold(false); }
 }
 
 // preload images
@@ -205,7 +224,7 @@ function clearRace() {
   karts = []; hazards = []; projs = []; blasts = [];
 }
 function startRace() {
-  initAudio(); startMusic(); clearRace(); endCeremony();
+  setHold(false); initAudio(); clearRace(); endCeremony();
   if (gp) { cupIdx = gp.cup; trackIdx = CUPS[gp.cup].tracks[gp.race]; }
   if (track.def.id !== TRACKS[trackIdx].id || !track.group.parent) loadTrack(trackIdx);
   const order = [selected, ...HEROES.map((_, i) => i).filter(i => i !== selected)];
@@ -220,6 +239,7 @@ function startRace() {
   });
   player = karts[0];
   for (const b of track.itemBoxes) b.respawn = 0;
+  music.setRaceTrack(track.def.id); music.scene("race", true);
   raceTime = 0; countdown = 3.999; finishDelay = -1; mode = "countdown"; shake = 0;
   ($("hud-portrait") as HTMLImageElement).src = asset(player.hero.portrait);
   setItemHud(null, false);
@@ -501,7 +521,7 @@ function updateKart(k: Kart, dt: number, t: number, racing: boolean) {
   // laps / finish
   if (racing && !k.finished) {
     const lap = Math.floor(k.s / L);
-    if (lap > k.lastLap) { k.lastLap = lap; if (k.isPlayer && lap < LAPS && lap >= 1) { sfx.lap(); showBanner(lap === LAPS - 1 ? "FINAL LAP!" : "LAP " + (lap + 1)); } }
+    if (lap > k.lastLap) { k.lastLap = lap; if (k.isPlayer && lap < LAPS && lap >= 1) { if (lap === LAPS - 1) music.finalLap(); else sfx.lap(); showBanner(lap === LAPS - 1 ? "FINAL LAP!" : "LAP " + (lap + 1)); } }
     if (k.s >= LAPS * L) { k.finished = true; k.finishTime = raceTime; if (k.isPlayer) onPlayerFinish(); }
   }
 }
@@ -671,7 +691,7 @@ function showResults() {
   $("podium").innerHTML = '<div class="col"><h3>THIS RACE</h3>' + g.last.map((r, i) => '<div class="row' + (r.id === pl ? " me" : "") + '"><span class="rk">' + ORD[i] + '</span>' + pic(r.id) + '<span class="nm">' + HEROES.find(h => h.id === r.id)!.name + '</span><span class="pt">+' + r.pts + '</span></div>').join("") + '</div>'
     + '<div class="col"><h3>CIRCUIT STANDINGS</h3>' + st.map((h, i) => '<div class="row' + (h.id === pl ? " me" : "") + '"><span class="rk">' + ORD[i] + '</span>' + pic(h.id) + '<span class="nm">' + h.name + '</span><span class="pt big">' + g.pts[h.id] + '</span></div>').join("") + '</div>';
   $("result-table").innerHTML = 'Next up: <b>' + TRACKS[CUPS[g.cup].tracks[g.race + 1]].name + '</b> (Race ' + (g.race + 2) + '/4)';
-  screen("results");
+  screen("results"); music.scene("menu");
   return;
   const pod = [1, 0, 2].map(i => order[i]).map((k, j) => { const p = [2, 1, 3][j]; return '<div class="pod p' + p + '"><img src="' + asset(k.hero.portrait) + '" alt=""/><div>' + k.hero.name + '</div><div class="blk">' + p + '</div></div>'; }).join("");
   $("podium").innerHTML = pod;
@@ -682,7 +702,7 @@ function showResults() {
 // ---------- victory stage ----------
 function startCeremony(order: Hero[], rows: { hero: Hero; info: string }[]) {
   clearRace(); if (track.group.parent) track.dispose();
-  mode = "podium"; screen(null); $("hud").classList.add("hidden");
+  mode = "podium"; screen(null); $("hud").classList.add("hidden"); music.scene("podium", true);
   const fog = scene.fog as THREE.FogExp2; fog.color.setHex(0x12001f); fog.density = 0.0035; hemi.color.setHex(0xff88ff); hemi.groundColor.setHex(0x2200aa); renderer.toneMappingExposure = 1.15;
   stage = new VictoryStage(scene, order.slice(0, 3), fx);
   const cl = CLASSES[classIdx];
@@ -694,7 +714,6 @@ function startCeremony(order: Hero[], rows: { hero: Hero; info: string }[]) {
   $("cer-rest").classList.add("hidden");
   $("btn-cer-next").textContent = gp ? "NEXT CUP ▶" : "NEXT TRACK ▶";
   $("ceremony").classList.remove("hidden");
-  const myPlace = rows.findIndex(r => r.hero.id === pid); if (myPlace === 0) sfx.win(); else if (myPlace < 3) sfx.lap(); else sfx.lose();
 }
 function endCeremony() { if (stage) { stage.dispose(); stage = null; } $("ceremony").classList.add("hidden"); }
 
@@ -747,5 +766,5 @@ function loop(now: number) {
 }
 loadTrack(0);
 requestAnimationFrame(loop);
-(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single", cup = 0) => { raceMode = m; cupIdx = cup; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, get touch() { return touchState; }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); } };
+(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single", cup = 0) => { raceMode = m; cupIdx = cup; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, get touch() { return touchState; }, get music() { return music; }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); } };
 export type { Hero };
