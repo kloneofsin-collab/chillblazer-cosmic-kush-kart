@@ -1,6 +1,13 @@
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let musicGain: GainNode | null = null;
+let sfxGain: GainNode | null = null;
+const SFX_KEY = "ckk_sfx_vol", MUS_KEY = "ckk_music_vol";
+const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1);
+function loadVol(key: string) { try { const v = localStorage.getItem(key); return v === null ? 1 : clamp01(parseFloat(v)); } catch { return 1; } }
+/** user volume levels, 0..1 (1 = the game's original balance) */
+let sfxVol = loadVol(SFX_KEY), musicVol = loadVol(MUS_KEY);
+const MUSIC_BASE = 0.22;
 let muted = false;
 let comp: DynamicsCompressorNode | null = null;
 let hold = false;
@@ -12,6 +19,21 @@ export function onAudioReady(f: () => void) { readyHooks.push(f); }
 export const getCtx = () => ctx;
 export const getMaster = () => master;
 export const getMusicBus = () => musicGain;
+export const getSfxBus = () => sfxGain;
+export const getGainValues = () => ({ sfx: sfxGain?.gain.value ?? null, music: musicGain?.gain.value ?? null, master: master?.gain.value ?? null });
+export const getSfxVolume = () => sfxVol;
+export const getMusicVolume = () => musicVol;
+export function setSfxVolume(v: number) {
+  sfxVol = clamp01(v); try { localStorage.setItem(SFX_KEY, String(sfxVol)); } catch { /**/ }
+  if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(sfxVol, ctx.currentTime, 0.02);
+}
+export function setMusicVolume(v: number) {
+  musicVol = clamp01(v); try { localStorage.setItem(MUS_KEY, String(musicVol)); } catch { /**/ }
+  if (musicGain && ctx) musicGain.gain.setTargetAtTime(MUSIC_BASE * musicVol, ctx.currentTime, 0.02);
+}
+/** temporary resume while paused, so slider previews are audible */
+export function wakeForPreview() { if (ctx && ctx.state === "suspended") ctx.resume(); }
+export function resumeHold() { if (hold && ctx && ctx.state === "running") ctx.suspend(); }
 /** pause/hide: suspend the whole audio graph (music + sfx) and stop initAudio from resuming it */
 export function setHold(h: boolean) { hold = h; if (!ctx) return; if (h) ctx.suspend(); else ctx.resume(); }
 export function initAudio() {
@@ -22,11 +44,12 @@ export function initAudio() {
     master = ctx.createGain(); master.gain.value = muted ? 0 : 0.5;
     comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
     master.connect(comp); comp.connect(ctx.destination);
-    musicGain = ctx.createGain(); musicGain.gain.value = 0.22; musicGain.connect(master);
+    musicGain = ctx.createGain(); musicGain.gain.value = MUSIC_BASE * musicVol; musicGain.connect(master);
+    sfxGain = ctx.createGain(); sfxGain.gain.value = sfxVol; sfxGain.connect(master);
     engineOsc = ctx.createOscillator(); engineOsc.type = "sawtooth"; engineOsc.frequency.value = 50;
     const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500;
     engineGain = ctx.createGain(); engineGain.gain.value = 0;
-    engineOsc.connect(lp); lp.connect(engineGain); engineGain.connect(master); engineOsc.start();
+    engineOsc.connect(lp); lp.connect(engineGain); engineGain.connect(sfxGain); engineOsc.start();
     readyHooks.forEach(f => f());
   } catch { ctx = null; }
 }
@@ -49,7 +72,7 @@ function tone(freq: number, dur: number, type: OscillatorType = "square", vol = 
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + dur + 0.02);
+  o.connect(g); g.connect(dest || sfxGain || master); o.start(t); o.stop(t + dur + 0.02);
 }
 function noise(dur: number, vol = 0.3, freq = 1200, delay = 0) {
   if (!ctx || !master) return;
@@ -60,10 +83,11 @@ function noise(dur: number, vol = 0.3, freq = 1200, delay = 0) {
   const s = ctx.createBufferSource(); s.buffer = buf;
   const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = freq;
   const g = ctx.createGain(); g.gain.value = vol;
-  s.connect(f); f.connect(g); g.connect(master); s.start(t);
+  s.connect(f); f.connect(g); g.connect(sfxGain || master); s.start(t);
 }
 
 export const sfx = {
+  preview: () => { tone(880, 0.09, "triangle", 0.3); tone(1320, 0.14, "triangle", 0.25, undefined, 0.08); },
   count: () => tone(440, 0.25, "square", 0.25),
   go: () => { tone(880, 0.5, "square", 0.3); tone(1320, 0.5, "square", 0.15, undefined, 0.05); },
   item: () => { for (let i = 0; i < 6; i++) tone(500 + i * 120, 0.06, "square", 0.12, undefined, i * 0.05); },

@@ -72,7 +72,7 @@
   </div>
 
   <div id="select" class="screen hidden">
-    <div id="setup-top"><button id="btn-back" class="big-btn alt sm">◀</button><div id="mode-pills" class="pills"></div><div id="class-pills" class="pills"></div><div class="pills"><button id="btn-music-setup" class="pill" title="Music style"></button></div><button id="btn-go" class="big-btn sm">🏁 RACE!</button></div>
+    <div id="setup-top"><button id="btn-back" class="big-btn alt sm">◀</button><div id="mode-pills" class="pills"></div><div id="class-pills" class="pills"></div><div class="pills"><button id="btn-music-setup" class="pill" title="Music style"></button><button id="btn-vol-setup" class="pill" title="Volume: sound effects &amp; music"><b>🎚️</b><small>VOLUME</small></button></div><button id="btn-go" class="big-btn sm">🏁 RACE!</button></div>
     <div id="cup-tabs"></div>
     <div id="track-cards"></div>
     <div id="cards"></div>
@@ -103,11 +103,26 @@
 
   <div id="pausemenu" class="screen hidden">
     <h2 class="neon">PAUSED</h2>
+    <div id="pause-mix" class="mx-pause"></div>
     <div class="menu-row col"><button id="btn-resume" class="big-btn">▶ RESUME</button><button id="btn-restart" class="big-btn alt">↻ RESTART</button><button id="btn-quit" class="big-btn alt">⌂ MAIN MENU</button></div>
   </div>
 
   <div id="rotate-hint" class="hidden"><div>📱↻<br/>Turn your phone sideways<br/><small>(or tap Full Screen)</small></div></div>
   <div id="loading" class="screen"><div class="neon">LOADING THE COSMOS…</div></div>
+
+  <!-- audio mixer popover -->
+  <div id="mixer" class="hidden" role="dialog" aria-label="Volume">
+    <div class="mx-head"><b>🎚️ VOLUME</b><button id="mx-close" class="mx-x" aria-label="Close">✕</button></div>
+    <div class="mx-row">
+      <button class="mx-ico" data-ch="sfx" title="Mute / unmute sound effects">🔊</button>
+      <div class="mx-col"><div class="mx-lbl"><span>SOUND EFFECTS</span><b class="mx-pct" data-ch="sfx">100%</b></div><input class="mx-range" data-ch="sfx" type="range" min="0" max="100" step="1" value="100" aria-label="Sound effects volume" /></div>
+    </div>
+    <div class="mx-row">
+      <button class="mx-ico" data-ch="music" title="Mute / unmute music">🎵</button>
+      <div class="mx-col"><div class="mx-lbl"><span>BACKGROUND MUSIC</span><b class="mx-pct" data-ch="music">100%</b></div><input class="mx-range" data-ch="music" type="range" min="0" max="100" step="1" value="100" aria-label="Background music volume" /></div>
+    </div>
+    <div class="mx-foot"><button id="mx-style" class="mx-btn">🎵 AUTO</button><button id="mx-mute" class="mx-btn">🔊 MUTE ALL</button></div>
+  </div>
 </div>
 <script type="module" src="/src/main.ts"></script>
 </body>

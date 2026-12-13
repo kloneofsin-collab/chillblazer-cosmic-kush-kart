@@ -1,4 +1,4 @@
-import { getCtx, getMaster, getMusicBus, onAudioReady } from "./audio";
+import { getCtx, getMusicBus, onAudioReady } from "./audio";
 
 // Original kart-racer themes (Grand Prix big-band fusion, calypso steel-drums, rainbow orchestra, haunted swing, desert funk, volcano brass-rock, snowland bells).
 export type Genre = "grandprix" | "island" | "rainbow" | "haunted" | "desert" | "volcano" | "snowland";
@@ -408,7 +408,7 @@ export function preview(g: Genre) {
 function clearPreview() { if (previewTimer !== undefined) { clearTimeout(previewTimer); previewTimer = undefined; } }
 export function finalLap() {
   tempoTarget = 1.14;
-  const c = getCtx(), m = getMaster(); if (!c || !m) return;
+  const c = getCtx(), m = getMusicBus(); if (!c || !m) return; // final-lap jingle follows the music volume
   const t = c.currentTime + 0.02;
   // urgent ascending FINAL LAP brass + bell jingle
   [[67, 0], [72, 0.1], [76, 0.2], [79, 0.3], [84, 0.4]].forEach(([n, dt]) => { brass(m, mtof(n), t + dt, 0.12, 0.06); bell(m, mtof(n + 12), t + dt, 0.5, 0.03, 3.5, 0.9); });

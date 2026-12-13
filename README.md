@@ -31,6 +31,8 @@ Dabs (sticky puddles) · Rolled Joint (smoke trail) · Blunt Bomb (shockwave) ·
 - **Snowland Bells** (130 BPM, glockenspiel, sleigh bells, piano + flute) - Indica Ice Caverns
 - Menu / cup select: bright kart-select jazz-fusion (122 BPM). Final Lap: urgent brass + bell jingle and a 1.14x tempo lift. Victory stage: trophy brass fanfare into a big-band celebration (132 BPM).
 
+- **Volume:** tap the **🎚️ VOLUME** pill on Setup, or the HUD 🔊 button during a race (the same sliders are in the Pause menu), to open the mixer with separate **Sound Effects** and **Background Music** sliders (0–100%), per-channel mute icons, the music style switcher and a master MUTE ALL. Levels are saved between visits.
+
 ## Develop
 ```
 npm install

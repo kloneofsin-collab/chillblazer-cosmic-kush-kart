@@ -5,7 +5,7 @@ import { Track } from "./track";
 import { TRACKS, CLASSES, CUPS, GP_POINTS } from "./tracks";
 import { VictoryStage } from "./podium";
 import { makeKart, Particles, type Kart } from "./kart";
-import { initAudio, sfx, setMuted, isMuted, engine, setHold } from "./audio";
+import { initAudio, sfx, setMuted, isMuted, engine, setHold, getSfxVolume, setSfxVolume, getMusicVolume, setMusicVolume, wakeForPreview, resumeHold, getCtx, getGainValues } from "./audio";
 import * as music from "./music";
 
 function initItemState(k: Kart) { Object.assign(k, { ult: 0, ultMesh: null, blazed: 0, blazeAura: null, steerHist: [], surge: 0, scorch: 0, scorchMesh: null }); }
@@ -170,8 +170,8 @@ function buildGuide() {
   $("guide-list").innerHTML = WEAPONS.map(w => '<div class="gitem"><img src="' + asset(w.icon) + '" alt=""/><div><b>' + w.name + '</b><p>' + w.desc + '</p></div></div>').join("");
 }
 buildGuide();
-function screen(id: string | null) { for (const s of ["menu", "select", "guide", "results", "pausemenu"]) $(s).classList.toggle("hidden", s !== id); }
-function showSelect() { initAudio(); music.scene("menu"); endCeremony(); if (!track.group.parent) loadTrack(trackIdx); mode = "select"; buildSelect(); screen("select"); $("hud").classList.add("hidden"); }
+function screen(id: string | null) { if (typeof mixerOpen !== "undefined") closeMixer(); for (const s of ["menu", "select", "guide", "results", "pausemenu"]) $(s).classList.toggle("hidden", s !== id); }
+function showSelect() { closeMixer(); initAudio(); music.scene("menu"); endCeremony(); if (!track.group.parent) loadTrack(trackIdx); mode = "select"; buildSelect(); screen("select"); $("hud").classList.add("hidden"); }
 $("btn-play").onclick = () => { if (isTouch) goFullscreenLandscape(); showSelect(); };
 $("btn-guide").onclick = () => screen("guide");
 $("btn-guide-back").onclick = () => screen("menu");
@@ -191,8 +191,61 @@ $("btn-pause").onclick = () => togglePause();
 $("btn-fs").onclick = () => goFullscreenLandscape();
 $("btn-fs2").onclick = () => goFullscreenLandscape();
 $("btn-gas").onclick = () => { autoGas = !autoGas; $("btn-gas").classList.toggle("on", autoGas); document.body.classList.toggle("autogas", autoGas); $("btn-gas").textContent = autoGas ? "⛽ AUTO" : "⛽ OFF"; };
-function toggleMute() { setMuted(!isMuted()); $("btn-sound").textContent = isMuted() ? "🔇" : "🔊"; }
-$("btn-sound").onclick = () => { initAudio(); toggleMute(); };
+function syncMuteUI() { $("btn-sound").textContent = isMuted() ? "🔇" : "🔊"; syncMixer(); }
+function toggleMute() { setMuted(!isMuted()); syncMuteUI(); }
+// HUD sound button opens the volume mixer (master mute lives inside it); M still toggles master mute
+$("btn-sound").onclick = () => { initAudio(); toggleMixer("hud"); };
+
+// ---------- volume mixer (SFX + music) ----------
+let mixerOpen = false;
+const lastVol: Record<string, number> = { sfx: 1, music: 1 };
+// build the rows once, then clone them into the pause overlay so both stay in sync
+{
+  const pause = $("pause-mix"); const mx = $("mixer");
+  mx.querySelectorAll(".mx-row").forEach(r => pause.appendChild(r.cloneNode(true)));
+  const foot = mx.querySelector(".mx-foot")!.cloneNode(true) as HTMLElement;
+  foot.querySelectorAll("button").forEach(b => { b.removeAttribute("id"); b.classList.add(b.textContent!.includes("MUTE") ? "mx-mute" : "mx-style"); });
+  pause.appendChild(foot);
+}
+function syncMixer() {
+  const sv = getSfxVolume(), mv = getMusicVolume();
+  document.querySelectorAll<HTMLInputElement>(".mx-range").forEach(r => { const ch = r.dataset.ch!; const v = ch === "sfx" ? sv : mv; r.value = String(Math.round(v * 100)); r.style.setProperty("--p", Math.round(v * 100) + "%"); });
+  document.querySelectorAll<HTMLElement>(".mx-pct").forEach(p => { const ch = p.dataset.ch!; p.textContent = Math.round((ch === "sfx" ? sv : mv) * 100) + "%"; });
+  document.querySelectorAll<HTMLElement>(".mx-ico").forEach(b => { const ch = b.dataset.ch!; const v = ch === "sfx" ? sv : mv; b.textContent = ch === "sfx" ? (v <= 0 ? "🔇" : "🔊") : (v <= 0 ? "🔕" : "🎵"); b.classList.toggle("off", v <= 0); });
+  const ch = music.getChoice();
+  document.querySelectorAll<HTMLElement>("#mx-style, .mx-style").forEach(b => b.textContent = music.ICON[ch] + " " + music.LABEL[ch]);
+  document.querySelectorAll<HTMLElement>("#mx-mute, .mx-mute").forEach(b => { b.textContent = isMuted() ? "🔇 UNMUTE ALL" : "🔊 MUTE ALL"; b.classList.toggle("on", isMuted()); });
+}
+function setChan(ch: string, v: number) { if (ch === "sfx") setSfxVolume(v); else setMusicVolume(v); if (v > 0) lastVol[ch] = v; syncMixer(); }
+function openMixer(from: "setup" | "hud") {
+  mixerOpen = true; const mx = $("mixer"); mx.classList.remove("hidden");
+  mx.classList.toggle("from-setup", from === "setup"); mx.classList.toggle("from-hud", from === "hud");
+  syncMixer();
+}
+function closeMixer() { if (!mixerOpen) return; mixerOpen = false; $("mixer").classList.add("hidden"); resumeHold(); }
+function toggleMixer(from: "setup" | "hud") { if (mixerOpen) closeMixer(); else openMixer(from); }
+$("btn-vol-setup").onclick = () => { initAudio(); toggleMixer("setup"); };
+$("mx-close").onclick = () => closeMixer();
+// keep slider drags from reaching the canvas, steering pads or game keys
+for (const el of [$("mixer"), $("pause-mix")]) {
+  for (const ev of ["pointerdown", "pointermove", "pointerup", "touchstart", "touchmove", "touchend", "mousedown", "click"]) el.addEventListener(ev, e => e.stopPropagation());
+  el.addEventListener("keydown", e => e.stopPropagation());
+}
+document.querySelectorAll<HTMLInputElement>(".mx-range").forEach(r => {
+  const ch = r.dataset.ch!;
+  r.addEventListener("input", () => { initAudio(); if (mode === "paused") wakeForPreview(); setChan(ch, Number(r.value) / 100); });
+  r.addEventListener("change", () => { if (ch === "sfx" && getSfxVolume() > 0 && !isMuted()) { wakeForPreview(); sfx.preview(); if (mode === "paused") setTimeout(() => { if (mode === "paused" && !mixerOpen) resumeHold(); }, 600); } });
+});
+document.querySelectorAll<HTMLButtonElement>(".mx-ico").forEach(b => b.addEventListener("click", () => {
+  initAudio(); const ch = b.dataset.ch!; const v = ch === "sfx" ? getSfxVolume() : getMusicVolume();
+  if (v > 0) { lastVol[ch] = v; setChan(ch, 0); } else setChan(ch, lastVol[ch] > 0 ? lastVol[ch] : 1);
+  if (ch === "sfx" && getSfxVolume() > 0 && !isMuted()) { wakeForPreview(); sfx.preview(); if (mode === "paused") setTimeout(() => { if (mode === "paused" && !mixerOpen) resumeHold(); }, 600); }
+}));
+document.querySelectorAll<HTMLElement>("#mx-mute, .mx-mute").forEach(b => b.addEventListener("click", () => { initAudio(); toggleMute(); }));
+document.querySelectorAll<HTMLElement>("#mx-style, .mx-style").forEach(b => b.addEventListener("click", () => cycleMusic()));
+// tap outside the mixer closes it
+document.addEventListener("pointerdown", e => { if (!mixerOpen) return; const t = e.target as HTMLElement; if ($("mixer").contains(t) || t.closest("#btn-sound, #btn-vol-setup")) return; closeMixer(); }, true);
+syncMixer();
 document.querySelectorAll("button").forEach(b => b.addEventListener("click", () => initAudio()));
 function updateMusicUI() {
   const ch = music.getChoice();
@@ -211,7 +264,8 @@ $("btn-music").onclick = () => cycleMusic();
 $("btn-music-setup").onclick = () => cycleMusic();
 updateMusicUI();
 function togglePause() {
-  if (mode === "race") { mode = "paused"; screen("pausemenu"); setHold(true); }
+  closeMixer();
+  if (mode === "race") { mode = "paused"; screen("pausemenu"); syncMixer(); setHold(true); }
   else if (mode === "paused") { mode = "race"; screen(null); setHold(false); }
 }
 
@@ -1032,7 +1086,7 @@ function loop(now: number) {
 }
 loadTrack(0);
 requestAnimationFrame(loop);
-(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single", cup = 0) => { raceMode = m; cupIdx = cup; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, get touch() { return touchState; }, get music() { return music; }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); },
+(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single", cup = 0) => { raceMode = m; cupIdx = cup; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, get touch() { return touchState; }, get music() { return music; }, audio: { get getSfxVolume() { return getSfxVolume(); }, get getMusicVolume() { return getMusicVolume(); }, get isMuted() { return isMuted(); }, gains: getGainValues }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); },
   useItemFor: (idx: number, id: WeaponId) => { const k = karts[idx]; if (k) { k.item = id; useItem(k); } }, rollItem: (pos: number) => rollItem(pos), itemWeights: (pos: number) => itemWeights(pos),
   get raceTime() { return raceTime; }, snapCamera, get projs() { return projs; }, get pulses() { return pulses; }, get hazards() { return hazards; }, get blasts() { return blasts; }, clearRace };
 export type { Hero };
