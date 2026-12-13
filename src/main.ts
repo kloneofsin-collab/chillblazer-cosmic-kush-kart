@@ -203,7 +203,7 @@ function updateMusicUI() {
 let toastT = 0;
 function cycleMusic() {
   initAudio(); music.cycleChoice(); updateMusicUI();
-  const ch = music.getChoice(); const t = $("music-toast"); t.textContent = music.ICON[ch] + " Music: " + (ch === "auto" ? "AUTO (" + music.LABEL[music.TRACK_GENRE[track.def.id] ?? "gfunk"] + ")" : music.LABEL[ch]);
+  const ch = music.getChoice(); const t = $("music-toast"); t.textContent = music.ICON[ch] + " Music: " + (ch === "auto" ? "AUTO (" + music.LABEL[music.TRACK_GENRE[track.def.id] ?? "grandprix"] + ")" : music.LABEL[ch]);
   t.classList.add("show"); clearTimeout(toastT); toastT = window.setTimeout(() => t.classList.remove("show"), 1800);
   if (mode === "select" && ch !== "auto" && ch !== "off") music.preview(ch);
 }

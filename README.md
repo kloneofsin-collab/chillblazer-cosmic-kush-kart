@@ -20,6 +20,17 @@ Dabs (sticky puddles) · Rolled Joint (smoke trail) · Blunt Bomb (shockwave) ·
 - **Sativa Surge**: 3.2 s speed surge (~1.38× top speed, punchy acceleration, wider FOV), huge bright-green exhaust flames and a screaming 1.45× engine pitch.
 - **420 Ultimate** (last place only, ~38% of item boxes in 6th): your kart turns into a giant rolling blunt for 5.5 s. Invincible, auto-pilots down the centre line at ~1.55× top speed and knocks rivals aside, then morphs back with 0.8 s of grace.
 
+## Music
+100% original, procedurally generated (Web Audio) kart-racer soundtrack, inspired by the joyful arcade-racer spirit, with original melodies and chords. Cycle with **N** or the 🎵 button: AUTO → Grand Prix → Island → Rainbow → Haunted Swing → Desert → Volcano Rock → Snowland → OFF.
+- **Grand Prix Fusion** (134 BPM, big-band jazz-fusion: brass stabs, slap bass, Rhodes 9ths) - Cosmic Kush Circuit, Purple Haze Speedway, Sativa Skyline Run
+- **Island Calypso** (124 BPM, steel-pan lead, congas, guitar chops) - Sunset Bong Beach, Emerald Jungle Drift
+- **Rainbow Orchestra** (142 BPM, brass + strings fanfare, glockenspiel sparkles) - Rainbow Dab Highway, Galactic Grinder Nexus
+- **Haunted Swing** (132 BPM, harpsichord + spooky organ over a walking bass and brushes) - Ganja Ghost Graveyard, Kush Castle Ramparts
+- **Desert Caravan** (128 BPM, flute + brass over clavinet funk) - Terpene Desert Mirage
+- **Volcano Brass Rock** (146 BPM, horn stabs vs. rock lead, double-time drums) - Blunt Volcano Ridge
+- **Snowland Bells** (130 BPM, glockenspiel, sleigh bells, piano + flute) - Indica Ice Caverns
+- Menu / cup select: bright kart-select jazz-fusion (122 BPM). Final Lap: urgent brass + bell jingle and a 1.14x tempo lift. Victory stage: trophy brass fanfare into a big-band celebration (132 BPM).
+
 ## Develop
 ```
 npm install

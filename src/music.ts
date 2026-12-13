@@ -1,15 +1,16 @@
 import { getCtx, getMaster, getMusicBus, onAudioReady } from "./audio";
 
-export type Genre = "gfunk" | "reggae" | "funk" | "chiptune" | "haunted" | "rock" | "trance";
+// Original kart-racer themes (Grand Prix big-band fusion, calypso steel-drums, rainbow orchestra, haunted swing, desert funk, volcano brass-rock, snowland bells).
+export type Genre = "grandprix" | "island" | "rainbow" | "haunted" | "desert" | "volcano" | "snowland";
 export type SceneKey = Genre | "menu" | "podium";
 export type MusicChoice = "auto" | Genre | "off";
-export const CHOICES: MusicChoice[] = ["auto", "gfunk", "reggae", "funk", "chiptune", "haunted", "rock", "trance", "off"];
-export const LABEL: Record<MusicChoice, string> = { auto: "AUTO", gfunk: "G-Funk", reggae: "Dub Reggae", funk: "Psych Funk", chiptune: "16-Bit Turbo", haunted: "Haunted Trap", rock: "Volcanic Rock", trance: "Crystal Trance", off: "OFF" };
-export const ICON: Record<MusicChoice, string> = { auto: "🎵", gfunk: "🎤", reggae: "🌴", funk: "🕺", chiptune: "👾", haunted: "👻", rock: "🎸", trance: "💎", off: "🔇" };
-/** signature genre for each track (used by AUTO) */
+export const CHOICES: MusicChoice[] = ["auto", "grandprix", "island", "rainbow", "haunted", "desert", "volcano", "snowland", "off"];
+export const LABEL: Record<MusicChoice, string> = { auto: "AUTO", grandprix: "Grand Prix", island: "Island", rainbow: "Rainbow", haunted: "Haunted Swing", desert: "Desert", volcano: "Volcano Rock", snowland: "Snowland", off: "OFF" };
+export const ICON: Record<MusicChoice, string> = { auto: "🎵", grandprix: "🏁", island: "🌴", rainbow: "🌈", haunted: "👻", desert: "🏜️", volcano: "🌋", snowland: "❄️", off: "🔇" };
+/** signature theme for each track (used by AUTO) */
 export const TRACK_GENRE: Record<string, Genre> = {
-  cosmic: "gfunk", haze: "gfunk", skyline: "gfunk", beach: "reggae", jungle: "reggae", rainbow: "funk", desert: "funk",
-  nexus: "chiptune", graveyard: "haunted", castle: "haunted", volcano: "rock", ice: "trance",
+  cosmic: "grandprix", haze: "grandprix", skyline: "grandprix", beach: "island", jungle: "island", rainbow: "rainbow", nexus: "rainbow",
+  graveyard: "haunted", castle: "haunted", desert: "desert", volcano: "volcano", ice: "snowland",
 };
 
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
@@ -85,186 +86,234 @@ interface Sess { key: SceneKey; bus: GainNode; i: number; next: number; nodes: A
 interface Genre_ { bpm: number; swing: number; setup?: (S: Sess, sd: number) => void; step: (S: Sess, i: number, t: number, sd: number) => void; }
 type Phrase = [number, number, number][];
 
+
+// ------------------------------------------------------------------ kart-racer voices
+const MP = (...bars: string[]): Phrase[] => bars.map(b => b.split(",").map(x => x.trim().split(/\s+/).map(Number) as [number, number, number]));
+const playMel = (M: Phrase[], bar: number, s: number, fn: (m: number, len: number) => void) => { for (const [st, m, len] of M[bar]) if (st === s) fn(m, len); };
+/** trumpet / sax-ish lead: two detuned saws + square, filter that blooms open, delayed vibrato */
+const horn = (d: AudioNode, f: number, t: number, dur: number, vol = 0.07) => {
+  for (const det of [-6, 6]) note({ f, t, dur, vol: vol * 0.7, d, type: "sawtooth", det, lp: 3200, lpFrom: 800, q: 1.4, a: 0.02, hold: true, vib: 5.5, vibD: 14, vibDelay: 0.16 });
+  note({ f, t, dur, vol: vol * 0.45, d, type: "square", lp: 1900, a: 0.02, hold: true });
+};
+/** short punchy brass-section hit on a whole chord */
+const stab = (d: AudioNode, ns: number[], t: number, dur: number, vol: number) => ns.forEach(m => { for (const det of [-8, 8]) note({ f: mtof(m + 12), t, dur, vol, d, type: "sawtooth", det, lp: 3400, lpFrom: 1000, q: 1.2, a: 0.008 }); });
+/** slap bass: bright snappy attack that thumps down into a round sine body, plus a little pop */
+const slap = (d: AudioNode, f: number, t: number, dur: number, vol = 0.34) => {
+  note({ f, t, dur, vol, d, type: "sawtooth", lp: 420, lpFrom: 2800, q: 2.2, a: 0.003 });
+  note({ f, t, dur: dur * 0.9, vol: vol * 0.8, d, a: 0.004 });
+  note({ f: f * 2, t, dur: 0.05, vol: vol * 0.22, d, type: "square", lp: 2600, a: 0.002 });
+};
+const pan = (d: AudioNode, f: number, t: number, dur: number, vol: number) => { // steel pan
+  const L = Math.max(dur, 0.32);
+  note({ f, t, dur: L, vol, d, a: 0.004 }); note({ f: f * 2, t, dur: L * 0.6, vol: vol * 0.5, d, a: 0.004 }); note({ f: f * 3.01, t, dur: L * 0.3, vol: vol * 0.16, d, a: 0.003 });
+  bell(d, f, t, L * 0.5, vol * 0.2, 2.0, 0.7);
+};
+const marimba = (d: AudioNode, f: number, t: number, vol: number) => { note({ f, t, dur: 0.3, vol, d, a: 0.002 }); note({ f: f * 4, t, dur: 0.06, vol: vol * 0.5, d, a: 0.001 }); };
+const glock = (d: AudioNode, f: number, t: number, dur: number, vol: number) => bell(d, f, t, dur, vol, 3.5, 0.9);
+const piano = (d: AudioNode, f: number, t: number, dur: number, vol: number) => { note({ f, t, dur, vol, d, type: "triangle", a: 0.003 }); note({ f: f * 2, t, dur: dur * 0.45, vol: vol * 0.35, d, a: 0.003 }); note({ f: f * 3, t, dur: 0.08, vol: vol * 0.12, d, a: 0.002 }); };
+const harpsi = (d: AudioNode, f: number, t: number, dur: number, vol: number) => { note({ f, t, dur: Math.min(dur, 0.35), vol, d, type: "sawtooth", lp: 2400, lpFrom: 6500, q: 1, a: 0.002 }); note({ f: f * 2, t, dur: 0.1, vol: vol * 0.35, d, type: "square", lp: 5000, a: 0.002 }); };
+const flute = (d: AudioNode, f: number, t: number, dur: number, vol: number) => {
+  note({ f, t, dur, vol, d, a: 0.05, hold: true, vib: 5.2, vibD: 12, vibDelay: 0.12 }); note({ f: f * 2, t, dur, vol: vol * 0.18, d, type: "triangle", a: 0.05, hold: true });
+  noise({ t, dur: Math.min(dur, 0.12), vol: vol * 0.25, d, type: "bandpass", f: f * 2, q: 2 });
+};
+const strings = (d: AudioNode, ns: number[], t: number, dur: number, vol: number) => ns.forEach(m => { for (const det of [-10, 10]) note({ f: mtof(m), t, dur, vol, d, type: "sawtooth", det, lp: 2300, a: 0.18, hold: true, vib: 4.8, vibD: 6, vibDelay: 0.4 }); });
+const guitar = (d: AudioNode, ns: number[], t: number, dur: number, vol: number) => ns.forEach((m, k) => { const tt = t + k * 0.011; note({ f: mtof(m), t: tt, dur, vol, d, type: "triangle", a: 0.003 }); note({ f: mtof(m), t: tt, dur: dur * 0.7, vol: vol * 0.6, d, type: "sawtooth", lp: 1400, lpFrom: 3200, a: 0.002 }); });
+const clav = (d: AudioNode, f: number, t: number, dur: number, vol: number) => { note({ f, t, dur, vol, d, type: "square", lp: 700, lpFrom: 3800, q: 1.5, a: 0.002 }); note({ f: f * 2, t, dur: dur * 0.6, vol: vol * 0.4, d, type: "sawtooth", lp: 2400, lpFrom: 5000, a: 0.002 }); };
+const conga = (d: AudioNode, t: number, hi: boolean, v = 0.2) => { const f = hi ? 330 : 205; note({ f, glide: f * 1.35, glideT: 0.025, t, dur: 0.14, vol: v, d, a: 0.002 }); noise({ t, dur: 0.03, vol: v * 0.4, d, type: "bandpass", f: 1400, q: 1.2 }); };
+const tom = (d: AudioNode, t: number, f: number, v = 0.3) => note({ f, glide: f * 1.5, glideT: 0.06, t, dur: 0.22, vol: v, d, a: 0.002 });
+const shaker = (d: AudioNode, t: number, v = 0.03) => noise({ t, dur: 0.05, vol: v, d, f: 5800 });
+const tambo = (d: AudioNode, t: number, v = 0.035) => { noise({ t, dur: 0.1, vol: v, d, f: 8500 }); for (const f of [2600, 3400]) bell(d, f, t, 0.08, v * 0.12, 5.1, 0.5); };
+const brush = (d: AudioNode, t: number, v = 0.12) => { noise({ t, dur: 0.2, vol: v, d, type: "bandpass", f: 3600, q: 0.6 }); note({ f: 180, t, dur: 0.07, vol: v * 0.5, d, type: "triangle" }); };
+const ride = (d: AudioNode, t: number, v = 0.035) => { noise({ t, dur: 0.3, vol: v, d, f: 9000 }); bell(d, 3300, t, 0.25, v * 0.15, 3.7, 0.6); };
+const sleigh = (d: AudioNode, t: number, v = 0.014) => { for (const f of [2400, 3100, 3900]) bell(d, f, t + Math.random() * 0.012, 0.13, v, 5.1, 0.4); noise({ t, dur: 0.06, vol: v * 1.2, d, f: 9500 }); };
+
+
+// walking bass notes, a bouncy slap pattern, comping, drums, melody: shared by the Grand Prix, menu and podium big-band fusion grooves
+interface Fus { ROOT: number[]; CH: number[][]; M: Phrase[]; lead: (d: AudioNode, f: number, t: number, dur: number) => void; lv: number; stabs: boolean; }
+const SLAP: Record<number, [number, number]> = { 0: [0, 2], 3: [12, 1], 6: [7, 1], 8: [0, 2], 10: [12, 1], 11: [7, 1], 14: [5, 1] };
+function fusion(S: Sess, i: number, t: number, sd: number, F: Fus) {
+  const s = i % 16, bar = (i >> 4) % 8, d = S.bus, ch = F.CH[bar], r = F.ROOT[bar], nr = F.ROOT[(bar + 1) % 8], lv = F.lv;
+  if (s === 0) ch.forEach((m, k) => rhodes(d, mtof(m), t + k * 0.008, sd * 5, 0.06));
+  if (s === 6 || s === 10 || (s === 3 && bar % 2 === 1)) ch.slice(1).forEach(m => rhodes(d, mtof(m), t, sd * 1.8, 0.045));
+  if (F.stabs && ((s === 2 && bar % 2 === 0) || (s === 14 && bar % 2 === 1) || (s === 8 && bar % 4 === 3))) stab(d, ch.slice(0, 3), t, sd * 1.6, 0.04);
+  const B = SLAP[s]; if (B && !(lv < 0.7 && (s === 3 || s === 11 || s === 14))) slap(d, mtof(r + 12 + B[0]), t, sd * B[1], 0.3 * (0.7 + 0.3 * lv));
+  if (s === 15 && bar % 2 === 1) slap(d, mtof(nr + 11), t, sd, 0.2);
+  if (s === 0 || s === 8) note({ f: mtof(r), t, dur: sd * 3, vol: 0.22, d, a: 0.01 });
+  if (s === 0 || s === 10 || (lv > 0.7 && s === 7)) kick(d, t, 0.62 + 0.18 * lv, 140, 50, 0.2);
+  if (s === 4 || s === 12) snare(d, t, 0.14 + 0.12 * lv, 200);
+  if (lv > 0.7 && (s === 7 || s === 15 || s === 9) && bar % 2 === 0) snare(d, t, 0.04, 220);
+  if (lv > 0.7 && bar % 4 === 3 && s >= 12 && s % 2 === 0) snare(d, t, 0.06, 220);
+  if (s % 2 === 0) hat(d, t, (s % 4 === 2 ? 0.04 : 0.026) * (0.5 + 0.5 * lv));
+  if (s === 14 && lv > 0.7) hat(d, t, 0.045, true);
+  if (s === 0 && bar % 4 === 0 && lv > 0.7) crash(d, t, bar === 0 ? 0.09 : 0.05);
+  playMel(F.M, bar, s, (m, len) => F.lead(d, mtof(m), t, sd * len * 0.92));
+}
 const GENRES: Record<SceneKey, Genre_> = {
-  // West Coast G-Funk / hip-hop: boom-bap kick, clap, Moog bass, Rhodes, portamento whistle
-  gfunk: (() => {
-    const CH = [[55, 58, 62, 65, 69], [51, 55, 58, 62, 65], [53, 57, 60, 63, 67], [50, 54, 60, 65, 69]], ROOT = [43, 39, 41, 38];
-    const BASS: Record<number, [number, number]> = { 0: [0, 3], 3: [0, 1.5], 6: [7, 1.5], 8: [0, 2], 10: [12, 1.5], 11: [10, 1.5], 14: [5, 1.5] };
-    const LEAD: Phrase[] = [[[0, 86, 6], [8, 89, 3], [11, 91, 5]], [[0, 89, 4], [6, 86, 6]], [[2, 84, 4], [8, 86, 3], [11, 89, 2], [13, 86, 3]], [[0, 91, 6], [8, 94, 4], [12, 91, 4]]];
-    return { bpm: 100, swing: 0.12, step(S, i, t, sd) {
-      const s = i % 16, bar = (i >> 4) % 4, d = S.bus;
-      if (s === 0) CH[bar].forEach((m, k) => rhodes(d, mtof(m), t + k * 0.012, sd * 13, 0.085));
-      if (s === 10 && bar % 2 === 0) CH[bar].slice(1).forEach(m => rhodes(d, mtof(m), t, sd * 2.5, 0.06));
-      const b = BASS[s]; if (b) moog(d, mtof(ROOT[bar] + b[0]), t, sd * b[1], 0.4);
-      if (s === 0 || s === 7 || s === 10 || (bar === 3 && s === 14)) kick(d, t, 0.8, 140, 48, 0.3);
-      if (s === 4 || s === 12) { snare(d, t, 0.26); clap(d, t, 0.18); }
-      if (bar === 3 && s === 15) snare(d, t, 0.09);
-      if (s % 2 === 0) hat(d, t, s % 4 === 2 ? 0.05 : 0.032);
-      if (s === 14 && bar % 2 === 1) hat(d, t, 0.05, true);
-      for (const [st, m, len] of LEAD[bar]) if (st === s) { note({ f: mtof(m), glide: mtof(S.last || m), glideT: 0.11, t, dur: sd * len, vol: 0.055, d, a: 0.03, vib: 5.5, vibD: 18, hold: true }); S.last = m; }
-    } };
+  // 1. Grand Prix Fusion: joyful big-band jazz-fusion in C. Horn lead + stabs, slap bass, Rhodes 9ths, fusion kit
+  grandprix: (() => {
+    const F: Fus = {
+      ROOT: [36, 33, 38, 31, 40, 33, 29, 31],
+      CH: [[64, 67, 71, 74], [61, 64, 67, 71], [65, 69, 72, 76], [59, 65, 69, 76], [59, 62, 67, 71], [61, 64, 67, 71], [60, 64, 65, 69], [59, 65, 69, 74]],
+      M: MP("0 79 2, 3 76 1, 4 79 2, 6 84 3, 10 83 2, 12 79 4", "0 81 3, 4 79 1, 5 76 2, 8 73 2, 10 76 2, 12 81 4", "0 77 2, 2 81 2, 4 84 3, 8 81 2, 10 77 2, 12 76 2, 14 74 2", "0 79 3, 4 77 1, 5 76 1, 6 74 2, 8 71 4, 12 74 2, 14 77 2",
+        "0 79 2, 2 83 2, 4 86 3, 8 83 2, 10 79 2, 12 83 4", "0 85 2, 2 81 2, 4 76 3, 8 73 2, 10 76 2, 12 81 4", "0 84 3, 4 81 2, 6 77 2, 8 81 2, 10 84 2, 12 86 2, 14 84 2", "0 83 3, 4 79 1, 5 77 1, 6 79 2, 8 84 4, 12 79 2, 14 83 2"),
+      lead: (d, f, t, dur) => horn(d, f, t, dur, 0.07), lv: 1, stabs: true,
+    };
+    return { bpm: 134, swing: 0.08, step: (S, i, t, sd) => fusion(S, i, t, sd, F) };
   })(),
-  // lo-fi hip-hop / dub lounge for menus & standings
+  // menu: bright Kart-Select jazz-fusion, lighter drums, muted-brass melody (G major)
   menu: (() => {
-    const CH = [[50, 53, 57, 60, 64], [53, 59, 64, 69], [55, 59, 62, 64], [55, 59, 60, 64]], ROOT = [38, 31, 36, 33];
-    const MEL: Phrase[] = [[[6, 76, 4], [9, 72, 4]], [[2, 74, 4], [8, 71, 4], [12, 69, 4]], [[0, 72, 4], [6, 76, 4], [10, 79, 4]], [[4, 81, 4], [8, 79, 4], [14, 76, 4]]];
-    return { bpm: 76, swing: 0.22,
-      setup(S) { const c = AC(); const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2300; lp.connect(S.bus); S.fx.lp = lp; S.nodes.push(lp); },
-      step(S, i, t, sd) {
-        const s = i % 16, bar = (i >> 4) % 4, d = S.bus, lp = S.fx.lp;
-        if (s === 0) CH[bar].forEach((m, k) => rhodes(lp, mtof(m), t + k * 0.02, sd * 14, 0.075));
-        if (s === 10 && bar % 2 === 1) CH[bar].slice(1).forEach(m => rhodes(lp, mtof(m), t, sd * 3, 0.045));
-        if (s === 0) note({ f: mtof(ROOT[bar]), t, dur: sd * 7, vol: 0.45, d, hold: true });
-        if (s === 10) note({ f: mtof(ROOT[bar] + (bar % 2 ? 7 : 0)), t, dur: sd * 3, vol: 0.36, d, hold: true });
-        if (s === 0 || s === 10 || (bar % 2 === 1 && s === 7)) kick(d, t, 0.62, 120, 44, 0.3);
-        if (s === 4 || s === 12) snare(d, t, 0.13, 170);
-        if (bar === 3 && s === 15) rim(d, t, 0.1);
-        if (s % 2 === 0) hat(d, t, s % 4 === 2 ? 0.02 : 0.013);
-        if ((i * 7) % 9 < 1) noise({ t, dur: 0.012, vol: 0.03, d, f: 4500 }); // vinyl crackle
-        for (const [st, m, len] of MEL[bar]) if (st === s) note({ f: mtof(m), t, dur: sd * len, vol: 0.1, d: lp, type: "triangle", lp: 1800, lpFrom: 3200 });
-      } };
+    const F: Fus = {
+      ROOT: [43, 40, 45, 38, 47, 40, 45, 38],
+      CH: [[59, 62, 66, 69], [55, 59, 62, 67], [55, 60, 64, 67], [57, 60, 64, 66], [57, 62, 66, 71], [56, 59, 62, 66], [55, 60, 64, 67], [57, 60, 64, 66]],
+      M: MP("0 79 2, 3 83 2, 6 86 3, 10 83 2, 12 79 2, 14 81 2", "0 83 2, 3 79 2, 6 76 3, 10 79 2, 12 83 4", "0 84 2, 3 81 2, 6 84 2, 8 88 3, 12 86 2, 14 84 2", "0 81 2, 3 78 2, 6 74 2, 8 78 2, 10 81 2, 12 84 4",
+        "0 86 3, 4 83 2, 6 78 2, 8 83 2, 10 86 2, 12 83 4", "0 83 2, 2 80 2, 4 76 2, 6 80 2, 8 83 2, 10 86 2, 12 88 4", "0 88 3, 4 84 2, 6 81 2, 8 84 2, 10 88 2, 12 86 2, 14 84 2", "0 81 2, 2 84 2, 4 86 4, 8 81 2, 10 78 2, 12 74 4"),
+      lead: (d, f, t, dur) => { for (const det of [-5, 5]) note({ f, t, dur, vol: 0.04, d, type: "sawtooth", det, lp: 1700, lpFrom: 600, q: 2, a: 0.03, hold: true, vib: 5, vibD: 12, vibDelay: 0.2 }); },
+      lv: 0.55, stabs: false,
+    };
+    return { bpm: 122, swing: 0.1, step: (S, i, t, sd) => fusion(S, i, t, sd, F) };
   })(),
-  // dub reggae chill
-  reggae: (() => {
-    const SK = [[57, 60, 64], [62, 65, 69], [57, 60, 64], [56, 59, 64]], ROOT = [33, 38, 33, 40];
-    const BASS: Record<number, [number, number]> = { 0: [0, 5], 6: [0, 2], 8: [7, 3], 11: [5, 1.5], 12: [0, 3] };
-    const MEL: Phrase[] = [[[0, 69, 6], [8, 72, 4]], [[2, 74, 4], [8, 72, 3], [12, 69, 4]], [[0, 67, 6], [8, 64, 6]], [[0, 68, 3], [4, 71, 3], [8, 72, 8]]];
-    return { bpm: 94, swing: 0.06,
-      setup(S, sd) {
-        const c = AC(); const dl = c.createDelay(1.5); dl.delayTime.value = sd * 3; const fb = c.createGain(); fb.gain.value = 0.42;
-        const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1800; const ret = c.createGain(); ret.gain.value = 0.8; const send = c.createGain(); send.gain.value = 0.55;
-        send.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(ret); ret.connect(S.bus);
-        S.fx.send = send; S.nodes.push(dl, fb, lp, ret, send);
-      },
-      step(S, i, t, sd) {
-        const s = i % 16, bar = (i >> 4) % 4, d = S.bus, send = S.fx.send;
-        const b = BASS[s]; if (b) { const f = mtof(ROOT[bar] + b[0]); note({ f, t, dur: sd * b[1], vol: 0.5, d, type: "triangle", a: 0.01, hold: true }); note({ f, t, dur: sd * b[1], vol: 0.35, d, hold: true }); }
-        if (s % 4 === 2) SK[bar].forEach(m => { for (const dst of [d, send]) note({ f: mtof(m), t, dur: sd * 1.4, vol: 0.05, d: dst, wave: wave("organ"), lp: 2000, lpFrom: 4200, a: 0.004 }); });
-        if (s === 8) { kick(d, t, 0.8, 120, 46, 0.34); rim(d, t, 0.2); }
-        if (bar === 3 && s === 15) rim(d, t, 0.12);
-        if (s % 2 === 0) hat(d, t, s % 4 === 0 ? 0.03 : 0.04);
-        if (s === 14 && bar % 2 === 1) hat(d, t, 0.045, true);
-        for (const [st, m, len] of MEL[bar]) if (st === s) for (const dst of [d, send]) note({ f: mtof(m), t, dur: sd * len, vol: 0.075, d: dst, type: "triangle", lp: 2400, a: 0.02, vib: 4.5, vibD: 14, hold: true });
-      } };
+  // 2. Island Calypso: steel-pan lead, bouncy bass, guitar chops, congas + shaker (G major)
+  island: (() => {
+    const ROOT = [43, 40, 36, 38, 35, 40, 33, 38];
+    const CH = [[55, 59, 62], [55, 59, 64], [55, 60, 64], [54, 57, 60, 62], [54, 59, 62], [55, 59, 64], [55, 57, 60, 64], [54, 57, 60, 62]];
+    const M = MP("0 79 2, 3 83 2, 6 86 2, 8 83 2, 11 79 2, 14 81 2", "0 83 2, 3 79 2, 6 76 2, 8 79 3, 12 83 2, 14 86 2", "0 84 2, 3 88 2, 6 84 2, 8 79 2, 11 84 2, 14 79 2", "0 81 2, 3 78 2, 6 74 2, 8 78 2, 10 81 2, 12 86 4",
+      "0 86 2, 3 83 2, 6 78 2, 8 83 2, 11 86 2, 14 83 2", "0 88 3, 4 86 1, 5 83 2, 8 79 2, 11 83 2, 14 86 2", "0 88 2, 3 84 2, 6 81 2, 8 84 2, 11 88 2, 14 86 2", "0 86 2, 3 84 2, 6 81 2, 8 78 3, 12 81 2, 14 83 2");
+    const BP: Record<number, [number, number]> = { 0: [0, 2.5], 6: [7, 1.5], 8: [0, 2.5], 11: [7, 1.5], 14: [12, 1.5] };
+    return { bpm: 124, swing: 0.04, step(S, i, t, sd) {
+      const s = i % 16, bar = (i >> 4) % 8, d = S.bus, ch = CH[bar];
+      const b = BP[s]; if (b) { const f = mtof(ROOT[bar] + b[0]); note({ f, t, dur: sd * b[1], vol: 0.34, d, type: "triangle", a: 0.006 }); note({ f, t, dur: sd * b[1], vol: 0.2, d, type: "sawtooth", lp: 600, lpFrom: 1500, a: 0.005 }); }
+      if (s === 2 || s === 6 || s === 10 || s === 14) guitar(d, ch, t, sd * 1.6, 0.04);
+      if (s === 4 || s === 12) marimba(d, mtof(ch[(s / 4) % ch.length] + 12), t, 0.05);
+      if (s === 0 || s === 8 || (s === 11 && bar % 2 === 1)) kick(d, t, 0.6, 130, 50, 0.2);
+      if (s === 4 || s === 12) rim(d, t, 0.14);
+      if (s === 3 || s === 6 || s === 14) conga(d, t, true, 0.15); if (s === 8 || s === 11) conga(d, t, false, 0.17);
+      shaker(d, t, s % 4 === 0 ? 0.04 : 0.024);
+      if (s === 14 && bar % 2 === 1) tambo(d, t, 0.04);
+      playMel(M, bar, s, (m, len) => pan(d, mtof(m), t, sd * len, 0.1));
+      if (bar >= 4 && s % 4 === 0) pan(d, mtof(CH[bar][0] + 12), t, sd * 2, 0.025);
+    } };
   })(),
-  // psychedelic funk
-  funk: (() => {
-    const CH = [[52, 56, 59, 62, 66], [52, 56, 59, 62, 66], [57, 61, 64, 67, 71], [59, 63, 66, 69, 73]], ROOT = [40, 40, 45, 47];
-    const BASS: Record<number, [number, number]> = { 0: [0, 1.5], 3: [12, 1], 5: [0, 1], 7: [7, 1], 8: [0, 1.5], 10: [12, 1], 11: [10, 1], 14: [7, 1] };
-    const STAB = [0, 3, 6, 10, 13];
-    const LEAD: Phrase[] = [[], [[14, 74, 2]], [[0, 76, 2], [3, 79, 2], [6, 81, 3], [10, 79, 2], [12, 76, 3]], [[0, 83, 2], [3, 81, 2], [6, 79, 2], [8, 76, 6]]];
-    return { bpm: 118, swing: 0.08,
-      setup(S) {
-        const c = AC(); const w = c.createBiquadFilter(); w.type = "bandpass"; w.Q.value = 3.5; w.frequency.value = 1300; const g = c.createGain(); g.gain.value = 2.4; w.connect(g); g.connect(S.bus);
-        const l = c.createOscillator(); l.frequency.value = 1.7; const lg = c.createGain(); lg.gain.value = 900; l.connect(lg); lg.connect(w.frequency); l.start();
-        S.fx.wah = w; S.stops.push(l); S.nodes.push(w, g, lg);
-      },
-      step(S, i, t, sd) {
-        const s = i % 16, bar = (i >> 4) % 4, d = S.bus;
-        const b = BASS[s]; if (b) { const f = mtof(ROOT[bar] + b[0]); note({ f, t, dur: sd * b[1] * 0.9, vol: 0.34, d, type: "sawtooth", lp: b[0] === 12 ? 1800 : 900, lpFrom: 3500, q: 4 }); note({ f, t, dur: sd * b[1], vol: 0.3, d, type: "square", lp: 700 }); }
-        if (STAB.includes(s)) CH[bar].slice(1, 4).forEach(m => note({ f: mtof(m), t, dur: sd * 1.3, vol: 0.075, d: S.fx.wah, type: "sawtooth" }));
-        if (s === 0) CH[bar].forEach((m, k) => rhodes(d, mtof(m), t + k * 0.008, sd * 5, 0.04));
-        if (s === 0 || s === 7 || s === 10 || (bar === 3 && s === 3)) kick(d, t, 0.75, 135, 50, 0.24);
-        if (s === 4 || s === 12) { snare(d, t, 0.26, 200); clap(d, t, 0.1); }
-        if (s === 7 || s === 9 || s === 15) snare(d, t, 0.06);
-        hat(d, t, s % 4 === 0 ? 0.05 : 0.026);
-        if (s === 14) hat(d, t, 0.05, true);
-        for (const [st, m, len] of LEAD[bar]) if (st === s) note({ f: mtof(m), t, dur: sd * len * 0.9, vol: 0.06, d, wave: wave("p25"), lp: 3200, vib: 6, vibD: 10 });
-      } };
-  })(),
-  // 16-bit chiptune turbo
-  chiptune: (() => {
-    const CH = [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], ROOT = [45, 41, 48, 43];
-    const ARP = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
-    const LEAD: Phrase[] = [
-      [[0, 76, 2], [2, 76, 1], [3, 79, 1], [4, 81, 3], [8, 79, 2], [10, 76, 2], [12, 74, 2], [14, 76, 2]],
-      [[0, 77, 2], [2, 77, 1], [3, 81, 1], [4, 84, 3], [8, 81, 2], [10, 77, 2], [12, 76, 2], [14, 77, 2]],
-      [[0, 79, 2], [2, 79, 1], [3, 84, 1], [4, 88, 3], [8, 84, 2], [10, 79, 2], [12, 76, 2], [14, 79, 2]],
-      [[0, 79, 2], [2, 83, 2], [4, 86, 3], [8, 83, 2], [10, 79, 2], [12, 83, 2], [14, 86, 2]]];
+  // 3. Rainbow Orchestra: soaring brass+strings fanfare, glockenspiel sparkles, galloping bass (D major)
+  rainbow: (() => {
+    const ROOT = [38, 33, 35, 31, 31, 33, 35, 33];
+    const CH = [[62, 66, 69, 74], [61, 64, 69, 73], [62, 66, 71, 74], [59, 62, 67, 71], [59, 62, 67, 71], [61, 64, 69, 73], [62, 66, 71, 74], [61, 64, 69, 73]];
+    const M = MP("0 78 2, 2 81 2, 4 86 4, 8 85 2, 10 86 2, 12 88 4", "0 85 3, 4 81 2, 6 85 2, 8 88 4, 12 86 2, 14 85 2", "0 86 3, 4 83 2, 6 86 2, 8 90 4, 12 88 2, 14 86 2", "0 83 2, 2 86 2, 4 88 2, 6 86 2, 8 83 4, 12 79 2, 14 83 2",
+      "0 86 4, 4 83 2, 6 79 2, 8 83 2, 10 86 2, 12 88 4", "0 90 4, 4 88 2, 6 85 2, 8 81 2, 10 85 2, 12 88 4", "0 90 2, 2 88 2, 4 86 4, 8 83 2, 10 86 2, 12 90 4", "0 88 3, 4 85 2, 6 81 2, 8 85 4, 12 88 2, 14 85 2");
     return { bpm: 142, swing: 0, step(S, i, t, sd) {
-      const s = i % 16, bar = (i >> 4) % 4, d = S.bus, ch = CH[bar];
-      const tones = [ch[0], ch[1], ch[2], ch[0] + 12];
-      note({ f: mtof(tones[ARP[s]] + 12), t, dur: sd * 0.9, vol: 0.035, d, wave: wave("p125") });
-      if (s % 2 === 0) note({ f: mtof(ROOT[bar] + (s % 4 === 2 ? 12 : 0)), t, dur: sd * 1.7, vol: 0.4, d, type: "triangle" });
-      for (const [st, m, len] of LEAD[bar]) if (st === s) note({ f: mtof(m), t, dur: sd * len * 0.92, vol: 0.075, d, wave: wave("p25"), vib: 6, vibD: 8, vibDelay: 0.2 });
-      if (s === 0 || s === 8 || s === 10) kick(d, t, 0.7, 130, 55, 0.14);
-      if (s === 4 || s === 12 || (bar === 3 && s >= 14)) noise({ t, dur: 0.1, vol: 0.1, d, type: "lowpass", f: 7000 });
-      if (s % 2 === 0) hat(d, t, 0.03);
+      const s = i % 16, bar = (i >> 4) % 8, d = S.bus, ch = CH[bar], r = ROOT[bar];
+      if (s === 0) strings(d, ch, t, sd * 15.6, 0.014);
+      if (s % 4 === 0 || s % 4 === 2 || s % 4 === 3) { const f = mtof(r + (s % 4 === 3 ? 12 : 0)); note({ f, t, dur: sd * 1.5, vol: 0.3, d, type: "triangle", a: 0.005 }); note({ f, t, dur: sd * 1.2, vol: 0.14, d, type: "sawtooth", lp: 700, lpFrom: 1600, a: 0.004 }); }
+      if (s % 4 === 0) kick(d, t, 0.74, 150, 50, 0.2);
+      if (s === 15 && bar % 2 === 1) kick(d, t, 0.5);
+      if (s === 4 || s === 12) { snare(d, t, 0.26, 210); clap(d, t, 0.08); }
+      if (bar % 4 === 3 && s >= 12) snare(d, t, 0.07 + (s - 12) * 0.025, 220);
+      if (s % 4 === 2) hat(d, t, 0.06, true); else if (s % 2 === 0) hat(d, t, 0.03);
+      if (s % 2 === 1) tambo(d, t, 0.02);
+      if (s === 0 && bar % 4 === 0) crash(d, t, 0.1);
+      if (s % 2 === 0) { const a = [0, 1, 2, 3, 2, 1, 2, 3][(s / 2) % 8]; glock(d, mtof(ch[a] + 24), t, sd * 3, 0.026); }
+      playMel(M, bar, s, (m, len) => { horn(d, mtof(m), t, sd * len * 0.93, 0.065); note({ f: mtof(m - 12), t, dur: sd * len * 0.93, vol: 0.02, d, type: "sawtooth", lp: 2000, a: 0.03, hold: true }); if (len >= 3) glock(d, mtof(m + 12), t, 0.7, 0.03); });
     } };
   })(),
-  // haunted organ trap
+  // 4. Haunted Swing: cheeky A-minor swing with harpsichord, spooky organ, walking bass, brushes
   haunted: (() => {
-    const CH = [[57, 60, 64], [56, 59, 64], [53, 57, 60], [56, 59, 64]], ROOT = [33, 40, 41, 40];
-    const MEL: Phrase[] = [[[0, 81, 8], [8, 84, 6]], [[0, 83, 6], [8, 80, 4], [12, 81, 4]], [[0, 84, 8], [8, 81, 4], [12, 77, 4]], [[0, 80, 6], [8, 83, 4], [12, 88, 4]]];
-    const BELL = [[0, 93], [0, 92], [0, 89], [0, 92]];
-    return { bpm: 132, swing: 0, step(S, i, t, sd) {
-      const s = i % 16, bar = (i >> 4) % 4, d = S.bus;
-      if (s === 0) { CH[bar].forEach(m => note({ f: mtof(m), t, dur: sd * 15.5, vol: 0.05, d, wave: wave("organ"), a: 0.09, hold: true })); note({ f: mtof(CH[bar][0] - 12), t, dur: sd * 15.5, vol: 0.06, d, wave: wave("organ"), a: 0.09, hold: true }); }
-      if (s === 0) note({ f: mtof(ROOT[bar]), glide: mtof(ROOT[bar]) * 1.35, glideT: 0.05, t, dur: sd * 8, vol: 0.5, d });
-      if (s === 10) note({ f: mtof(ROOT[bar]), glide: mtof(ROOT[bar]) * 1.35, glideT: 0.05, t, dur: sd * 3.5, vol: 0.42, d });
-      if (s === 6 && bar % 2 === 1) note({ f: mtof(ROOT[bar] + 12), t, dur: sd * 2, vol: 0.28, d });
-      if (s === 0 || s === 10 || (bar % 2 === 1 && s === 6)) kick(d, t, 0.55, 120, 44, 0.2);
-      if (s === 8) { snare(d, t, 0.28, 180); clap(d, t, 0.2); }
-      hat(d, t, s % 4 === 0 ? 0.045 : 0.03);
-      if (bar % 2 === 1 && s >= 12) hat(d, t + sd / 2, 0.03);
-      if (bar === 3 && s >= 8 && s % 2 === 0) hat(d, t + sd / 3, 0.025);
-      if (s === 6) hat(d, t, 0.05, true);
-      for (const [st, m, len] of MEL[bar]) if (st === s) { note({ f: mtof(m), glide: mtof(S.last || m), glideT: 0.14, t, dur: sd * len, vol: 0.07, d, a: 0.06, vib: 6, vibD: 28, hold: true }); S.last = m; }
-      if (s === BELL[bar][0]) bell(d, mtof(BELL[bar][1]), t, 1.4, 0.04, 3.5, 1.6);
-      if (bar % 2 === 0 && s === 10) bell(d, mtof(CH[bar][2] + 24), t, 1.0, 0.03, 3.5, 1.4);
+    const CH = [[57, 60, 64], [57, 60, 65], [57, 62, 65], [56, 59, 62, 64], [57, 60, 64], [55, 60, 64], [57, 60, 65], [56, 59, 62, 64]];
+    const W = [[45, 47, 48, 52], [41, 43, 45, 48], [38, 41, 45, 41], [40, 44, 47, 46], [45, 48, 52, 48], [48, 52, 55, 52], [41, 45, 48, 45], [40, 44, 47, 46]];
+    const M = MP("0 81 1, 1 84 1, 2 88 2, 4 86 2, 6 84 2, 8 81 2, 10 80 2, 12 81 4", "0 77 1, 1 81 1, 2 84 2, 4 83 2, 6 81 2, 8 77 4, 12 79 2, 14 77 2", "0 74 1, 1 77 1, 2 81 2, 4 79 2, 6 77 2, 8 74 2, 10 77 2, 12 81 4", "0 80 2, 2 83 2, 4 86 2, 6 83 2, 8 80 2, 10 83 2, 12 88 2, 14 87 2",
+      "0 88 2, 2 86 1, 3 84 1, 4 81 4, 8 84 2, 10 86 2, 12 88 4", "0 84 2, 2 88 2, 4 91 2, 6 88 2, 8 84 4, 12 79 2, 14 84 2", "0 89 2, 2 88 1, 3 87 1, 4 86 2, 6 84 2, 8 81 2, 10 84 2, 12 89 4", "0 88 2, 2 86 2, 4 83 2, 6 80 2, 8 76 2, 10 80 2, 12 83 2, 14 87 2");
+    return { bpm: 132, swing: 0, step(S, i, t0, sd) {
+      const s = i % 16, bar = (i >> 4) % 8, d = S.bus, ch = CH[bar];
+      const t = t0 + (s % 4 === 2 ? sd * 0.62 : 0); // swung eighths
+      if (s === 0) { ch.forEach(m => note({ f: mtof(m - 12), t, dur: sd * 15.5, vol: 0.022, d, wave: wave("organ"), lp: 1600, a: 0.12, hold: true, vib: 5, vibD: 14, vibDelay: 0.3 })); }
+      if (s % 4 === 0) { const w = W[bar][s / 4]; slap(d, mtof(w + 12), t, sd * 3, 0.2); note({ f: mtof(w), t, dur: sd * 3, vol: 0.22, d, a: 0.01 }); }
+      if (s === 4 || s === 12) { ch.forEach(m => note({ f: mtof(m), t, dur: sd * 2, vol: 0.03, d, wave: wave("organ"), lp: 2600, lpFrom: 4200, a: 0.004 })); brush(d, t, 0.14); }
+      if (s === 0 || (s === 8 && bar % 2 === 1)) kick(d, t, 0.5, 120, 48, 0.2);
+      if (s === 0 || s === 4 || s === 6 || s === 8 || s === 12 || s === 14) ride(d, t, s % 4 === 2 ? 0.03 : 0.04);
+      if (s === 4 || s === 12) hat(d, t, 0.035);
+      if (s === 10 && bar % 2 === 0) rim(d, t, 0.06);
+      if (bar % 4 === 3 && s >= 12 && s % 2 === 0) brush(d, t, 0.05);
+      playMel(M, bar, s, (m, len) => harpsi(d, mtof(m), t, sd * len, 0.08));
+      if (s === 0 && bar % 4 === 1) glock(d, mtof(CH[bar][2] + 31), t, 1.2, 0.025);
+      if (s === 8 && bar === 3) glock(d, mtof(100), t, 1, 0.02);
     } };
   })(),
-  // volcanic rock
-  rock: (() => {
-    const RIFF: Phrase[] = [
-      [[0, 0, 3], [3, 0, 1], [4, 0, 1], [6, 0, 1], [8, 3, 3], [11, 3, 1], [12, 0, 1], [14, 0, 1]],
-      [[0, 0, 3], [3, 0, 1], [4, 0, 1], [6, 0, 1], [8, 5, 3], [11, 5, 1], [12, 3, 2], [14, 2, 2]],
-      [[0, 3, 3], [3, 3, 1], [4, 3, 1], [6, 3, 1], [8, 5, 3], [11, 5, 1], [12, 7, 2], [14, 5, 2]],
-      [[0, -2, 3], [3, -2, 1], [4, -2, 1], [6, -2, 1], [8, 0, 3], [11, 0, 1], [12, 3, 1], [14, 5, 1], [15, 7, 1]]];
-    const KICK = [0, 2, 6, 8, 10, 11];
-    const LEAD: Phrase[] = [[[0, 83, 6], [8, 79, 3], [11, 83, 5]], [[0, 86, 6], [8, 83, 4], [12, 81, 4]], [[0, 88, 8], [8, 86, 4], [12, 83, 4]], [[0, 91, 6], [8, 88, 4], [12, 86, 2], [14, 83, 2]]];
-    return { bpm: 138, swing: 0,
+  // 5. Desert Caravan: E phrygian-dominant funk, flute + brass lead, clavinet, darbuka-style toms
+  desert: (() => {
+    const ROOT = [40, 41, 40, 45, 45, 43, 41, 40];
+    const CH = [[56, 59, 62, 65], [57, 60, 65], [56, 59, 62, 65], [57, 60, 64], [57, 60, 64], [55, 59, 62], [57, 60, 65], [56, 59, 62, 65]];
+    const M = MP("0 76 2, 2 80 2, 4 83 3, 8 84 2, 10 83 2, 12 80 2, 14 77 2", "0 77 2, 2 81 2, 4 84 3, 8 86 2, 10 84 2, 12 81 4", "0 83 2, 2 80 2, 4 76 2, 6 80 2, 8 83 4, 12 84 2, 14 83 2", "0 81 3, 4 84 2, 6 88 2, 8 86 2, 10 84 2, 12 81 2, 14 83 2",
+      "0 88 3, 4 84 1, 5 86 1, 6 88 2, 8 86 2, 10 84 2, 12 81 4", "0 83 2, 2 86 2, 4 88 2, 6 86 2, 8 83 4, 12 79 2, 14 83 2", "0 84 2, 2 81 2, 4 77 2, 6 81 2, 8 84 4, 12 89 2, 14 88 2", "0 88 2, 2 86 2, 4 84 2, 6 83 2, 8 80 2, 10 83 2, 12 76 4");
+    const BP: Record<number, [number, number]> = { 0: [0, 1.5], 3: [12, 1], 5: [0, 1], 7: [7, 1], 8: [0, 1.5], 10: [12, 1], 11: [7, 1], 14: [5, 1] };
+    return { bpm: 128, swing: 0.06, step(S, i, t, sd) {
+      const s = i % 16, bar = (i >> 4) % 8, d = S.bus, ch = CH[bar];
+      const b = BP[s]; if (b) slap(d, mtof(ROOT[bar] + 12 + b[0]), t, sd * b[1], 0.28);
+      if (s === 0 || s === 3 || s === 6 || s === 10 || s === 13) ch.slice(0, 3).forEach(m => clav(d, mtof(m), t, sd * 1.1, 0.045));
+      if (s === 0 || s === 7 || s === 10) kick(d, t, 0.68, 135, 50, 0.2);
+      if (s === 4 || s === 12) { snare(d, t, 0.2, 200); clap(d, t, 0.06); }
+      if (s === 3 || s === 11) tom(d, t, 150, 0.18); if (s === 6) tom(d, t, 190, 0.14);
+      if (bar % 4 === 3 && s >= 12) tom(d, t, 120 + (s - 12) * 25, 0.2);
+      shaker(d, t, s % 4 === 0 ? 0.045 : 0.026); if (s % 4 === 2) tambo(d, t, 0.025);
+      playMel(M, bar, s, (m, len) => { flute(d, mtof(m), t, sd * len * 0.92, 0.1); if (bar >= 4) horn(d, mtof(m - 12), t, sd * len * 0.9, 0.03); });
+      if (s === 0 && bar % 2 === 0) { note({ f: mtof(ROOT[bar] + 24), t, dur: sd * 6, vol: 0.02, d, type: "triangle", a: 0.02, hold: true, vib: 5, vibD: 10 }); }
+    } };
+  })(),
+  // 6. Volcano Brass Rock: horn stabs trading with a rock-lead, chunky distorted chords, double-time drums (E minor)
+  volcano: (() => {
+    const ROOT = [40, 36, 43, 38, 40, 36, 38, 35];
+    const M = MP("0 83 3, 3 83 1, 4 86 3, 8 88 4, 12 86 2, 14 83 2", "0 84 3, 3 84 1, 4 88 3, 8 86 4, 12 84 2, 14 81 2", "0 86 3, 3 83 1, 4 79 3, 8 83 4, 12 86 2, 14 91 2", "0 90 4, 4 86 2, 6 81 2, 8 78 2, 10 81 2, 12 86 4",
+      "0 88 2, 2 91 2, 4 88 2, 6 86 2, 8 83 4, 12 79 2, 14 83 2", "0 88 2, 2 84 2, 4 79 2, 6 84 2, 8 88 4, 12 91 2, 14 88 2", "0 90 2, 2 86 2, 4 81 2, 6 86 2, 8 90 4, 12 86 4", "0 87 2, 2 90 2, 4 87 2, 6 83 2, 8 90 2, 10 87 2, 12 83 4");
+    const CH = [[64, 67, 71], [60, 64, 67], [62, 67, 71], [62, 66, 69], [64, 67, 71], [60, 64, 67], [62, 66, 69], [59, 63, 66, 69]];
+    const GAL = [0, 3, 4, 6, 8, 11, 12, 14];
+    return { bpm: 146, swing: 0,
       setup(S) {
-        const c = AC(); const inn = c.createGain(); const sh = c.createWaveShaper(); const cur = new Float32Array(1024); for (let k = 0; k < 1024; k++) { const x = (k / 511.5) - 1; cur[k] = Math.tanh(x * 5); }
-        sh.curve = cur; sh.oversample = "2x"; const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200; const out = c.createGain(); out.gain.value = 0.5;
+        const c = AC(); const inn = c.createGain(); const sh = c.createWaveShaper(); const cu = new Float32Array(1024); for (let k = 0; k < 1024; k++) { const x = (k / 511.5) - 1; cu[k] = Math.tanh(x * 4); }
+        sh.curve = cu; sh.oversample = "2x"; const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3600; const out = c.createGain(); out.gain.value = 0.55;
         inn.connect(sh); sh.connect(lp); lp.connect(out); out.connect(S.bus); S.fx.dist = inn; S.nodes.push(inn, sh, lp, out);
       },
       step(S, i, t, sd) {
-        const s = i % 16, bar = (i >> 4) % 4, d = S.bus;
-        for (const [st, m, len] of RIFF[bar]) if (st === s) {
-          const r = 40 + m, dur = sd * len * (len >= 3 ? 0.95 : 0.7);
-          for (const [o, det] of [[0, -6], [7, 6], [12, 0]]) note({ f: mtof(r + o), t, dur, vol: 0.075, d: S.fx.dist, type: "sawtooth", det, a: 0.004 });
-          note({ f: mtof(r - 12), t, dur, vol: 0.32, d, type: "triangle" });
-        }
-        if (KICK.includes(s) || (bar === 3 && s >= 12)) kick(d, t, 0.72, 140, 50, 0.16);
-        if (s === 4 || s === 12) snare(d, t, 0.3, 210);
-        if (s === 0 && bar % 2 === 0) crash(d, t, bar === 0 ? 0.12 : 0.07);
-        if (s % 2 === 0) hat(d, t, 0.035);
-        for (const [st, m, len] of LEAD[bar]) if (st === s) note({ f: mtof(m), t, dur: sd * len, vol: 0.06, d, type: "sawtooth", lp: 4200, a: 0.02, vib: 5.5, vibD: 22, vibDelay: 0.25, hold: true });
+        const s = i % 16, bar = (i >> 4) % 8, d = S.bus, r = ROOT[bar] + 12;
+        if (GAL.includes(s)) { const dur = sd * (s % 4 === 0 ? 1.6 : 0.8); for (const [o, det] of [[0, -5], [7, 5], [12, 0]]) note({ f: mtof(r + 12 + o), t, dur, vol: 0.05, d: S.fx.dist, type: "sawtooth", det, a: 0.004 }); }
+        if (s % 2 === 0) note({ f: mtof(r - 12 + (s % 8 === 6 ? 12 : 0)), t, dur: sd * 1.5, vol: 0.3, d, type: "triangle", a: 0.004 });
+        if (s === 0 || s === 8 || (bar % 2 === 1 && s === 10) || s === 3 || s === 6 || s === 11) kick(d, t, 0.66, 140, 50, 0.14);
+        if (s === 4 || s === 12) snare(d, t, 0.28, 210);
+        if (bar % 4 === 3 && s >= 12) snare(d, t, 0.1 + (s - 12) * 0.03, 220);
+        hat(d, t, s % 2 === 0 ? 0.04 : 0.02);
+        if (s === 0 && bar % 4 === 0) crash(d, t, bar === 0 ? 0.12 : 0.08);
+        if (s === 0 || (bar % 4 === 3 && (s === 6 || s === 10)) || s === 8) stab(d, CH[bar], t, sd * 1.4, 0.04);
+        playMel(M, bar, s, (m, len) => note({ f: mtof(m), t, dur: sd * len * 0.95, vol: 0.058, d, type: "sawtooth", lp: 4300, lpFrom: 2200, a: 0.015, vib: 5.5, vibD: 22, vibDelay: 0.22, hold: true }));
       } };
   })(),
-  // crystal trance
-  trance: (() => {
-    const PAD = [[57, 60, 64, 69], [53, 57, 60, 65], [60, 64, 67, 72], [55, 59, 62, 67]], ROOT = [45, 41, 48, 43];
-    const SEQ = [0, 1, 2, 3, 2, 1, 2, 3];
-    return { bpm: 134, swing: 0,
-      setup(S) { const c = AC(); const duck = c.createGain(); duck.connect(S.bus); S.fx.duck = duck; S.nodes.push(duck); },
-      step(S, i, t, sd) {
-        const s = i % 16, bar = (i >> 4) % 4, d = S.bus, duck = S.fx.duck as GainNode;
-        if (s % 4 === 0) { kick(d, t, 0.8, 150, 48, 0.24); duck.gain.setValueAtTime(0.28, t); duck.gain.linearRampToValueAtTime(1, t + sd * 3.4); }
-        if (s % 4 === 2) hat(d, t, 0.06, true);
-        else if (s % 2 === 1) hat(d, t, 0.018);
-        if (s === 4 || s === 12) clap(d, t, 0.14);
-        if (s % 4 !== 0) note({ f: mtof(ROOT[bar] + (bar === 3 && s >= 12 && s % 4 === 3 ? 7 : 0)), t, dur: sd * 0.9, vol: 0.2, d: duck, type: "sawtooth", lp: 650, lpFrom: 1400, q: 3 });
-        if (s === 0) { const dur = sd * 16; PAD[bar].forEach(m => { for (const det of [-12, 0, 12]) note({ f: mtof(m), t, dur, vol: 0.017, d: duck, type: "sawtooth", det, lp: 1700, a: 0.5, hold: true }); }); }
-        if (s % 2 === 0) { const ch = PAD[bar]; bell(d, mtof(ch[SEQ[(s / 2) % 8]] + 12), t, sd * 3.4, 0.05, 3.5, 1.3); }
-      } };
+  // 7. Snowland Bells: sparkling glockenspiel + sleigh bells, bouncy piano / flute melody, winter jazz-fusion (F major)
+  snowland: (() => {
+    const ROOT = [41, 38, 34, 36, 34, 33, 31, 36];
+    const CH = [[57, 60, 64, 67], [57, 60, 65, 69], [58, 62, 65, 69], [58, 64, 67, 70], [57, 62, 65, 69], [55, 60, 64, 67], [58, 62, 65, 69], [58, 64, 67, 70]];
+    const M = MP("0 84 2, 2 81 2, 4 84 2, 6 89 3, 10 88 2, 12 84 4", "0 86 2, 2 84 2, 4 81 2, 6 86 3, 10 84 2, 12 81 4", "0 82 2, 2 86 2, 4 89 3, 8 86 2, 10 82 2, 12 86 2, 14 84 2", "0 84 2, 2 88 2, 4 82 2, 6 84 2, 8 79 4, 12 81 2, 14 82 2",
+      "0 86 2, 2 89 2, 4 88 2, 6 86 2, 8 89 4, 12 86 2, 14 84 2", "0 88 2, 2 84 2, 4 81 2, 6 84 2, 8 88 4, 12 91 2, 14 88 2", "0 89 2, 2 86 2, 4 82 2, 6 86 2, 8 89 3, 12 91 2, 14 89 2", "0 88 2, 2 84 2, 4 79 2, 6 82 2, 8 84 4, 12 88 2, 14 84 2");
+    const BP: Record<number, [number, number]> = { 0: [0, 2], 3: [7, 1], 6: [12, 1], 8: [0, 2], 11: [7, 1.5], 14: [5, 1] };
+    return { bpm: 130, swing: 0.06, step(S, i, t, sd) {
+      const s = i % 16, bar = (i >> 4) % 8, d = S.bus, ch = CH[bar];
+      const b = BP[s]; if (b) { const f = mtof(ROOT[bar] + 12 + b[0]); note({ f, t, dur: sd * b[1], vol: 0.3, d, type: "triangle", a: 0.005 }); note({ f, t, dur: sd * b[1], vol: 0.12, d, type: "sawtooth", lp: 500, lpFrom: 2200, a: 0.004 }); }
+      if (s === 0) ch.forEach((m, k) => piano(d, mtof(m), t + k * 0.01, sd * 4, 0.045));
+      if (s === 6 || s === 10) ch.slice(1).forEach(m => piano(d, mtof(m), t, sd * 1.5, 0.032));
+      if (s === 0 || s === 7 || s === 10) kick(d, t, 0.62, 140, 50, 0.2);
+      if (s === 4 || s === 12) snare(d, t, 0.18, 210);
+      if (s % 2 === 0) hat(d, t, s % 4 === 2 ? 0.035 : 0.022);
+      if (s % 2 === 0) sleigh(d, t, s % 4 === 0 ? 0.018 : 0.012);
+      if (s % 4 === 0) glock(d, mtof(ch[(s / 4 + bar) % ch.length] + 24), t, 0.9, 0.03);
+      if (bar % 4 === 3 && s >= 12) snare(d, t, 0.05 + (s - 12) * 0.02, 220);
+      playMel(M, bar, s, (m, len) => { piano(d, mtof(m), t, sd * len + 0.15, 0.08); if (bar >= 4 || len >= 3) flute(d, mtof(m), t, sd * len * 0.9, 0.04); if (len >= 3) glock(d, mtof(m + 12), t, 0.8, 0.03); });
+    } };
   })(),
-  // victory fanfare (2 bars) then upbeat celebration groove
+  // 3D victory stage: trophy brass fanfare, then a celebratory big-band groove (C major)
   podium: (() => {
-    const PG = [[60, 64, 67], [60, 64, 69], [60, 65, 69], [59, 62, 67]], ROOT = [48, 45, 41, 43];
+    const F: Fus = {
+      ROOT: [36, 33, 38, 31, 36, 40, 29, 31],
+      CH: [[64, 67, 71, 74], [60, 64, 67, 71], [65, 69, 72, 76], [59, 65, 69, 74], [64, 67, 71, 74], [56, 59, 62, 66], [60, 64, 65, 69], [59, 65, 69, 74]],
+      M: MP("0 84 2, 2 88 2, 4 91 3, 8 88 2, 10 84 2, 12 88 4", "0 81 2, 2 84 2, 4 88 3, 8 84 2, 10 81 2, 12 84 4", "0 86 2, 2 89 2, 4 89 3, 8 86 2, 10 81 2, 12 86 4", "0 83 2, 2 86 2, 4 89 3, 8 86 2, 10 83 2, 12 79 4",
+        "0 84 2, 2 88 2, 4 91 3, 8 91 2, 10 88 2, 12 84 4", "0 83 2, 2 80 2, 4 83 2, 6 86 2, 8 88 4, 12 86 2, 14 83 2", "0 89 2, 2 84 2, 4 81 2, 6 84 2, 8 89 4, 12 88 2, 14 84 2", "0 86 2, 2 83 2, 4 79 2, 6 83 2, 8 86 4, 12 91 4"),
+      lead: (d, f, t, dur) => { horn(d, f, t, dur, 0.07); glock(d, f * 2, t, 0.5, 0.02); }, lv: 1, stabs: true,
+    };
     const chordAt = (d: AudioNode, ns: number[], t: number, dur: number, vol: number) => ns.forEach(m => brass(d, mtof(m), t, dur, vol));
-    return { bpm: 120, swing: 0, step(S, i, t, sd) {
+    return { bpm: 132, swing: 0.05, step(S, i, t, sd) {
       const d = S.bus;
       if (i < 32) {
         const s = i % 16, bar = i >> 4;
@@ -277,19 +326,14 @@ const GENRES: Record<SceneKey, Genre_> = {
         } else {
           if (s === 0) chordAt(d, [62, 67, 71, 74], t, sd * 2, 0.07);
           if (s === 2) chordAt(d, [64, 67, 72, 76], t, sd * 2, 0.07);
-          if (s === 4) { chordAt(d, [48, 60, 67, 72, 76, 79], t, sd * 11, 0.075); crash(d, t, 0.16); kick(d, t, 0.9); [88, 91, 96].forEach((m, k) => bell(d, mtof(m), t + k * 0.05, 1.6, 0.05, 3.5, 1.6)); }
+          if (s === 4) { chordAt(d, [48, 60, 67, 72, 76, 79], t, sd * 11, 0.075); crash(d, t, 0.16); kick(d, t, 0.9); [88, 91, 96].forEach((m, k) => glock(d, mtof(m), t + k * 0.05, 1.6, 0.05)); }
           if (s === 0) kick(d, t, 0.8);
           if (s >= 8 && s % 2 === 0) hat(d, t, 0.04);
         }
         return;
       }
-      const j = i - 32, s = j % 16, bar = (j >> 4) % 4, ch = PG[bar];
-      if (s % 4 === 0) kick(d, t, 0.7, 140, 50, 0.22);
-      if (s === 4 || s === 12) clap(d, t, 0.2);
-      if (s % 4 === 2) hat(d, t, 0.05, true); else if (s % 2 === 1) hat(d, t, 0.022);
-      if (s % 2 === 0) moog(d, mtof(ROOT[bar] + (s % 4 === 2 ? 12 : 0)), t, sd * 1.6, 0.3, 1100);
-      if (s === 0 || s === 3 || s === 6 || s === 10) ch.forEach(m => brass(d, mtof(m), t, sd * 1.5, 0.04));
-      if (s % 2 === 0) bell(d, mtof(ch[[0, 1, 2, 1][(s / 2) % 4]] + 24), t, sd * 2.6, 0.04, 3.5, 1.3);
+      fusion(S, i - 32, t, sd, F);
+      const s = (i - 32) % 16; if (s % 4 === 0) glock(d, mtof(F.CH[((i - 32) >> 4) % 8][0] + 24), t, 0.8, 0.02);
     } };
   })(),
 };
@@ -298,8 +342,9 @@ let cur: Sess | null = null;
 let timer: number | undefined;
 let tempoMul = 1, tempoTarget = 1;
 let want: { scene: "menu" | "race" | "podium" | "preview"; genre?: Genre } = { scene: "menu" };
-let choice: MusicChoice = (() => { try { const v = localStorage.getItem("ckk.music") as MusicChoice | null; return v && CHOICES.includes(v) ? v : "auto"; } catch { return "auto"; } })();
-let raceGenre: Genre = "gfunk";
+// a saved key from the old style ids (gfunk, reggae, ...) isn't valid any more: fall back cleanly to AUTO
+let choice: MusicChoice = (() => { try { const v = localStorage.getItem("ckk.music") as MusicChoice | null; if (v && CHOICES.includes(v)) return v; if (v) localStorage.removeItem("ckk.music"); return "auto"; } catch { return "auto"; } })();
+let raceGenre: Genre = "grandprix";
 let previewTimer: number | undefined;
 const stats = { events: 0, sessions: 0 };
 let analyser: AnalyserNode | null = null; let anBuf: Float32Array<ArrayBuffer> | null = null;
@@ -349,7 +394,7 @@ onAudioReady(() => retune());
 export function getChoice() { return choice; }
 export function setChoice(c: MusicChoice) { choice = c; try { localStorage.setItem("ckk.music", c); } catch { /**/ } clearPreview(); retune(); }
 export function cycleChoice(dir = 1): MusicChoice { const n = CHOICES.length; setChoice(CHOICES[(CHOICES.indexOf(choice) + dir + n) % n]); return choice; }
-export function setRaceTrack(trackId: string) { raceGenre = TRACK_GENRE[trackId] ?? "gfunk"; }
+export function setRaceTrack(trackId: string) { raceGenre = TRACK_GENRE[trackId] ?? "grandprix"; }
 export function scene(s: "menu" | "race" | "podium", restart = false) {
   clearPreview(); want = { scene: s };
   if (s === "race") { tempoTarget = 1; tempoMul = 1; }
@@ -362,11 +407,13 @@ export function preview(g: Genre) {
 }
 function clearPreview() { if (previewTimer !== undefined) { clearTimeout(previewTimer); previewTimer = undefined; } }
 export function finalLap() {
-  tempoTarget = 1.13;
+  tempoTarget = 1.14;
   const c = getCtx(), m = getMaster(); if (!c || !m) return;
   const t = c.currentTime + 0.02;
-  [[67, 0], [72, 0.1], [76, 0.2], [79, 0.3]].forEach(([n, dt]) => brass(m, mtof(n), t + dt, 0.12, 0.06));
-  [72, 76, 79, 84].forEach(n => brass(m, mtof(n), t + 0.42, 0.55, 0.07)); crash(m, t + 0.42, 0.08);
+  // urgent ascending FINAL LAP brass + bell jingle
+  [[67, 0], [72, 0.1], [76, 0.2], [79, 0.3], [84, 0.4]].forEach(([n, dt]) => { brass(m, mtof(n), t + dt, 0.12, 0.06); bell(m, mtof(n + 12), t + dt, 0.5, 0.03, 3.5, 0.9); });
+  [72, 76, 79, 84].forEach(n => brass(m, mtof(n), t + 0.56, 0.6, 0.07)); crash(m, t + 0.56, 0.08);
+  [91, 96, 100].forEach((n, k) => bell(m, mtof(n), t + 0.56 + k * 0.07, 1.2, 0.04, 3.5, 1.2));
 }
 export function info() {
   let peak = 0; if (analyser && anBuf) { analyser.getFloatTimeDomainData(anBuf); for (let i = 0; i < anBuf.length; i++) peak = Math.max(peak, Math.abs(anBuf[i])); }
