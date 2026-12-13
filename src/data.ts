@@ -1,4 +1,4 @@
-export type WeaponId = "dabs" | "joint" | "bomb" | "bazooka" | "torpedo" | "paper";
+export type WeaponId = "dabs" | "joint" | "bomb" | "bazooka" | "torpedo" | "paper" | "420" | "indica" | "roach" | "sativa";
 
 export interface Hero {
   id: string; name: string; quote: string; role: string;
@@ -33,6 +33,10 @@ export const WEAPONS: WeaponInfo[] = [
   { id: "bazooka", name: "Bong Bazooka", icon: "weapon-bong-bazooka.png", desc: "Fire a fast neon bong rocket straight ahead. Blasts the first kart hit." },
   { id: "torpedo", name: "Pipe Torpedo", icon: "weapon-pipe-torpedo.png", desc: "Homing glass-pipe torpedo that hunts down the race leader." },
   { id: "paper", name: "Blaze Papers", icon: "weapon-rolling-paper.png", desc: "Blind everyone ahead! Papers slap across their screens for 3.5s." },
+  { id: "indica", name: "Indica Pulse Wave", icon: "weapon-indica-pulse.png", desc: "Purple shockwave around your kart. Rivals caught get BLAZED for 4s: delayed, inverted steering." },
+  { id: "roach", name: "Roach Missile", icon: "weapon-roach-missile.png", desc: "Fast homing all-white twisted joint. Spins out the nearest rival ahead and scorches their bumper." },
+  { id: "sativa", name: "Sativa Surge", icon: "weapon-sativa-surge.png", desc: "3.2s high-energy speed surge with huge green exhaust flames and a screaming engine." },
+  { id: "420", name: "420 Ultimate", icon: "weapon-420.png", desc: "Last place only! Become a giant rolling blunt for 5.5s: invincible, auto-pilot at top speed, knocking rivals aside." },
 ];
 export const weaponInfo = (id: WeaponId) => WEAPONS.find(w => w.id === id)!;
 export const asset = (f: string) => "./assets/" + f;

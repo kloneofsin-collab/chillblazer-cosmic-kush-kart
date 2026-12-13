@@ -35,10 +35,10 @@ export function setMuted(m: boolean) {
   muted = m;
   if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.5, ctx.currentTime, 0.02);
 }
-export function engine(speed01: number, on: boolean) {
+export function engine(speed01: number, on: boolean, pitchMul = 1) {
   if (!ctx || !engineOsc || !engineGain) return;
   const t = ctx.currentTime;
-  engineOsc.frequency.setTargetAtTime(45 + speed01 * 120, t, 0.05);
+  engineOsc.frequency.setTargetAtTime((45 + speed01 * 120) * pitchMul, t, 0.05);
   engineGain.gain.setTargetAtTime(on ? 0.05 + speed01 * 0.06 : 0, t, 0.08);
 }
 
@@ -82,6 +82,11 @@ export const sfx = {
   bump: () => tone(140, 0.12, "square", 0.18, 70),
   lap: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.15, "square", 0.2, undefined, i * 0.1)); },
   win: () => { [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, 0.2, "square", 0.22, undefined, i * 0.13)); },
+  roar: () => { noise(1.4, 0.55, 500); tone(70, 1.3, "sawtooth", 0.35, 140); tone(105, 1.1, "sawtooth", 0.22, 210, 0.05); tone(420, 0.5, "square", 0.12, 840, 0.15); },
+  pulse: () => { for (let i = 0; i < 4; i++) tone(95 - i * 8, 0.22, "sine", 0.5, 40, i * 0.16); tone(55, 1.0, "sawtooth", 0.18, 30); noise(0.7, 0.18, 300); },
+  surge: () => { noise(0.9, 0.35, 5000); tone(220, 0.8, "sawtooth", 0.2, 1400); tone(330, 0.6, "square", 0.08, 1800, 0.08); },
+  roach: () => { noise(0.4, 0.22, 6000); tone(1800, 0.45, "triangle", 0.12, 600); },
+  scorch: () => { noise(0.5, 0.3, 1800); tone(240, 0.3, "sawtooth", 0.18, 80); },
   lose: () => { [523, 466, 415, 349].forEach((f, i) => tone(f, 0.3, "triangle", 0.25, undefined, i * 0.2)); },
 };
 

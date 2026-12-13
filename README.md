@@ -1,6 +1,6 @@
 # ChillBlazer: Cosmic Kush Kart (Three.js)
 
-Retro-trippy neon 3D kart racer built with **Three.js + Vite + TypeScript**. 4 tracks, 3 race classes (50cc Chill / 100cc Blazed / 150cc Cosmic), 6 playable heroes, 6 weapons, 5 AI rivals, 3 laps.
+Retro-trippy neon 3D kart racer built with **Three.js + Vite + TypeScript**. 4 tracks, 3 race classes (50cc Chill / 100cc Blazed / 150cc Cosmic), 6 playable heroes, 10 weapons, 5 AI rivals, 3 laps.
 
 ## Tracks
 - **Cosmic Kush Circuit** (Classic): neon cosmos, hills, hairpin & chicane
@@ -14,6 +14,11 @@ Retro-trippy neon 3D kart racer built with **Three.js + Vite + TypeScript**. 4 t
 
 ## Weapons
 Dabs (sticky puddles) · Rolled Joint (smoke trail) · Blunt Bomb (shockwave) · Bong Bazooka (straight rocket) · Pipe Torpedo (homes in on the leader) · Blaze Papers (blinds rivals ahead)
+
+- **Indica Pulse Wave** (area of effect): purple shockwave dome around your kart (~22 m). Rivals caught get **Blazed** for 4 s: steering arrives ~180 ms late and is inverted (AI karts weave and drift off their lines).
+- **Roach Missile**: fast homing all-white twisted joint with a glowing ember and a thin white smoke trail. Locks onto the nearest rival ahead, spins them out and scorches their rear bumper for ~4 s.
+- **Sativa Surge**: 3.2 s speed surge (~1.38× top speed, punchy acceleration, wider FOV), huge bright-green exhaust flames and a screaming 1.45× engine pitch.
+- **420 Ultimate** (last place only, ~38% of item boxes in 6th): your kart turns into a giant rolling blunt for 5.5 s. Invincible, auto-pilots down the centre line at ~1.55× top speed and knocks rivals aside, then morphs back with 0.8 s of grace.
 
 ## Develop
 ```
