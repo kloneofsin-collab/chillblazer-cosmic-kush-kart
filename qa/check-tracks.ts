@@ -13,5 +13,7 @@ for (const t of TRACKS) {
   for (let i = 0; i < N; i++) { const a = sp[(i - 1 + N) % N], b = sp[(i + 1) % N]; th.push(Math.atan2(b.x - a.x, -(b.z - a.z))); }
   for (let i = 0; i < N; i++) { let d = th[(i + 2) % N] - th[(i - 2 + N) % N]; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const k = Math.abs(d) / (4 * ds); if (1 / k < minR) { minR = 1 / k; rAt = i; } }
   let maxSlope = 0; for (let i = 0; i < N; i++) { const a = sp[i], b = sp[(i + 1) % N]; maxSlope = Math.max(maxSlope, Math.abs(b.y - a.y) / ds); }
-  console.log(t.name, "len", L.toFixed(0), "minSep", minSep.toFixed(1), "(need >", 2 * t.halfW + 12, ") at", at, "minRadius", minR.toFixed(1), "at", (rAt / N).toFixed(2), "maxSlope", maxSlope.toFixed(2));
+  const ok = minSep > 2 * t.halfW + 12 && minR > t.halfW + 2.5 && maxSlope < 0.45;
+  let upOk = true; for (let i = 0; i < N; i++) { const a = sp[(i - 1 + N) % N], b = sp[(i + 1) % N]; const tn = b.clone().sub(a).normalize(); const r = new THREE.Vector3().crossVectors(tn, new THREE.Vector3(0, 1, 0)).normalize(); if (new THREE.Vector3().crossVectors(r, tn).y <= 0.2) upOk = false; }
+  console.log(ok && upOk ? "PASS" : "FAIL", "upNormals", upOk, t.name, "len", L.toFixed(0), "minSep", minSep.toFixed(1), "(need >", 2 * t.halfW + 12, ") at", at, "minRadius", minR.toFixed(1), "at", (rAt / N).toFixed(2), "maxSlope", maxSlope.toFixed(2));
 }

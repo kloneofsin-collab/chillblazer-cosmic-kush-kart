@@ -21,3 +21,13 @@ npm install
 npm run dev      # local dev server
 npm run build    # static bundle in dist/
 ```
+
+
+## 12 Tracks · 3 Cups · Circuit Mode
+- **Cosmic Leaf Cup:** Cosmic Kush Circuit, Purple Haze Speedway, Emerald Jungle Drift, Rainbow Dab Highway
+- **Neon Haze Cup:** Sunset Bong Beach, Sativa Skyline Run, Indica Ice Caverns, Blunt Volcano Ridge
+- **Astral Toker Cup:** Kush Castle Ramparts, Ganja Ghost Graveyard, Terpene Desert Mirage, Galactic Grinder Nexus
+
+**🏆 Circuit (4 tracks):** race all 4 tracks of a cup; GP points 10/7/5/3/2/1 per race (ties: best finish, then total time).
+**🏁 Single Race:** pick any of the 12 tracks.
+After the final race, the top 3 karts drive up onto a 3D neon Victory Stage (gold/silver/bronze podiums, trophy, fireworks).

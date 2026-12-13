@@ -92,9 +92,7 @@ export class Track {
     const G = this.group; scene.add(G);
     // sky
     const S = T.sky; const C = (h: number) => new THREE.Color(h);
-    this.skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: SKY_VS, fragmentShader: SKY_FS,
-      uniforms: { uTime: { value: 0 }, uBot: { value: C(S.bot) }, uHor: { value: C(S.hor) }, uTop: { value: C(S.top) }, uN1: { value: C(S.n1) }, uN2: { value: C(S.n2) }, uN3: { value: C(S.n3) },
-        uSun1: { value: C(S.sun1) }, uSun2: { value: C(S.sun2) }, uSunOn: { value: S.sunOn }, uNebBelow: { value: S.nebBelow }, uStars: { value: S.stars }, uSunDir: { value: new THREE.Vector3(...S.sunDir).normalize() } } });
+    this.skyMat = makeSkyMaterial(S); void C;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), this.skyMat); this.sky.renderOrder = -10; scene.add(this.sky);
     // road
     this.roadTex = this.tex(roadCanvas(T)); this.roadTex.wrapS = this.roadTex.wrapT = THREE.RepeatWrapping; this.roadTex.anisotropy = maxAniso;
@@ -133,8 +131,8 @@ export class Track {
     }
     if (T.ground.kind !== "none") {
       const terTex = this.tex(terrainCanvas(T)); terTex.wrapS = terTex.wrapT = THREE.RepeatWrapping; terTex.repeat.set(26, 26); terTex.anisotropy = maxAniso;
-      terTex.userData.speed = T.ground.kind === "grid" ? 0.6 : 0.15; this.animTex.push(terTex);
-      const ter = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ map: terTex, roughness: 0.9, emissive: 0xffffff, emissiveMap: terTex, emissiveIntensity: T.ground.kind === "jungle" ? 0.5 : 0.35 }));
+      terTex.userData.speed = T.groundSpeed ?? (T.ground.kind === "grid" ? 0.6 : 0.15); this.animTex.push(terTex);
+      const ter = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshStandardMaterial({ map: terTex, roughness: 0.9, emissive: 0xffffff, emissiveMap: terTex, emissiveIntensity: T.ground.kind === "jungle" || T.ground.kind === "blobs" ? 0.5 : 0.35 }));
       ter.rotation.x = -Math.PI / 2; ter.position.set(this.pos.reduce((a, p) => a + p.x, 0) / N, groundY, this.pos.reduce((a, p) => a + p.z, 0) / N); G.add(ter);
     }
     this.buildGantry(G); this.buildPads(G); this.buildItemBoxes(G);
@@ -189,13 +187,13 @@ export class Track {
     }
   }
   buildArches(G: THREE.Group) {
-    const cols = [0xff2bd6, 0x00f0ff, 0x8a2bff, 0xff9cf2];
-    const geo = new THREE.TorusGeometry(this.halfW + 4.5, 0.35, 8, 40, Math.PI);
+    const cols = this.theme.archCols ?? [0xff2bd6, 0x00f0ff, 0x8a2bff, 0xff9cf2]; const ring = this.theme.archStyle === "ring";
+    const geo = ring ? new THREE.TorusGeometry(this.halfW + 6, 0.5, 8, 56) : new THREE.TorusGeometry(this.halfW + 4.5, 0.35, 8, 40, Math.PI);
     const n = 18;
     for (let k = 0; k < n; k++) {
       const s = ((k + 0.5) / n) * this.length; const sm = this.sample(s);
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: cols[k % cols.length], transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-      m.position.copy(sm.pos); m.lookAt(sm.pos.clone().add(new THREE.Vector3(sm.tan.x, 0, sm.tan.z))); G.add(m); this.arches.push(m);
+      m.position.copy(sm.pos); if (ring) m.position.addScaledVector(sm.up, 4); m.lookAt(m.position.clone().add(ring ? sm.tan : new THREE.Vector3(sm.tan.x, 0, sm.tan.z))); G.add(m); this.arches.push(m);
     }
   }
   nearTrack(x: number, z: number, minD: number) {
@@ -206,18 +204,20 @@ export class Track {
   buildScenery(G: THREE.Group, groundY: number) {
     const T = this.theme, W = T.scenery; const HW = this.halfW;
     const rnd = mulberry(1337 + this.def.id.length * 97);
-    const kinds: [keyof typeof W, number][] = (["palms", "shrooms", "pillars", "leaves", "ferns", "crystals", "dabs"] as const).map(k => [k, W[k]] as [keyof typeof W, number]).filter(k => k[1] > 0);
+    const kinds: [keyof typeof W, number][] = (["palms", "shrooms", "pillars", "leaves", "ferns", "crystals", "dabs", "towers", "orbs", "cacti"] as const).map(k => [k, W[k] ?? 0] as [keyof typeof W, number]).filter(k => k[1] > 0);
     const tot = kinds.reduce((a, k) => a + k[1], 0);
-    const buckets: Record<string, THREE.Vector3[]> = { palms: [], shrooms: [], pillars: [], leaves: [], ferns: [], crystals: [], dabs: [] };
-    const floating = T.ground.kind === "none";
+    const buckets: Record<string, THREE.Vector3[]> = { palms: [], shrooms: [], pillars: [], leaves: [], ferns: [], crystals: [], dabs: [], towers: [], orbs: [], cacti: [] };
+    const floating = T.ground.kind === "none"; const kindsHasTowers = (W.towers ?? 0) > 0 && T.towerGround;
     for (let i = 0; i < N; i += W.density) {
       for (const sgn of [-1, 1]) {
-        const off = HW + (W.dabs > 0 ? 16 : 7) + rnd() * 45; const p = this.pos[i].clone().addScaledVector(this.right[i], sgn * off);
+        const off = HW + (W.dabs > 0 ? 16 : 7) + rnd() * 45 + (kindsHasTowers ? rnd() * 30 : 0); const p = this.pos[i].clone().addScaledVector(this.right[i], sgn * off);
         if (this.nearTrack(p.x, p.z, HW + 5)) continue;
         let r = rnd() * tot; let kind = kinds[0][0];
         for (const [k, w] of kinds) { r -= w; if (r <= 0) { kind = k; break; } }
         if (kind === "leaves") p.y = this.pos[i].y + 6 + rnd() * 10;
         else if (kind === "dabs") p.y = this.pos[i].y + (rnd() - 0.5) * 30;
+        else if (kind === "orbs") p.y = this.pos[i].y + 2 + rnd() * 8;
+        else if (kind === "towers" && (T.towerGround || !floating)) p.y = groundY;
         else p.y = floating ? this.pos[i].y - 4 : groundY;
         buckets[kind].push(p);
       }
@@ -259,7 +259,8 @@ export class Track {
     }
     if (buckets.crystals.length) { // emerald crystal pillars
       const cg = new THREE.OctahedronGeometry(1, 0);
-      const cr = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x19ff8c, emissive: 0x0a8a4a, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.85 }), buckets.crystals.length * 3);
+      const cc = T.crystalCol ?? 0x19ff8c; const ce = T.crystalEmissive ?? new THREE.Color(cc).multiplyScalar(0.45).getHex();
+      const cr = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: cc, emissive: ce, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.85 }), buckets.crystals.length * 3);
       let n = 0;
       buckets.crystals.forEach(p => { for (let j = 0; j < 3; j++) { const h = 8 + rnd() * 16; q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.5, rnd() * 3, (rnd() - 0.5) * 0.5)); m4.compose(p.clone().add(new THREE.Vector3((rnd() - 0.5) * 6, h * 0.4, (rnd() - 0.5) * 6)), q, sc.set(1.6 + rnd() * 1.5, h, 1.6 + rnd() * 1.5)); cr.setMatrixAt(n++, m4); } });
       G.add(cr);
@@ -269,6 +270,38 @@ export class Track {
       const dm = new THREE.InstancedMesh(dg, new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xff8800, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.05, transparent: true, opacity: 0.9 }), buckets.dabs.length);
       buckets.dabs.forEach((p, k) => { const s = 1.2 + rnd() * 2.6; q.setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3)); m4.compose(p, q, sc.set(s, s * (1 + rnd()), s)); dm.setMatrixAt(k, m4); });
       dm.userData.spin = true; G.add(dm); this.floaters.push(dm);
+    }
+    if (buckets.towers.length) {
+      const tg = new THREE.BoxGeometry(1, 1, 1); tg.translate(0, 0.5, 0);
+      const ttex = this.tex(towerCanvas(T.towerTex ?? "plain")); ttex.wrapS = ttex.wrapT = THREE.RepeatWrapping;
+      const tm = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ map: ttex, color: 0xffffff }), buckets.towers.length);
+      const [w0, w1, h0, h1] = T.towerSize ?? [10, 20, 30, 80]; const tc = T.towerCols ?? [0x888888];
+      buckets.towers.forEach((p, k) => { const w = w0 + rnd() * (w1 - w0), h = h0 + rnd() * (h1 - h0); q.setFromEuler(new THREE.Euler(0, rnd() * 3, 0)); m4.compose(p, q, sc.set(w, h, w * (0.7 + rnd() * 0.6))); tm.setMatrixAt(k, m4); tm.setColorAt(k, col.set(tc[k % tc.length])); });
+      G.add(tm);
+      if (T.towerTex === "stone") { // glowing torch caps
+        const fg = new THREE.SphereGeometry(1, 8, 6); const fm = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff }), buckets.towers.length);
+        const oc = T.orbCols ?? [0xff9a20]; const v = new THREE.Vector3();
+        buckets.towers.forEach((_, k) => { tm.getMatrixAt(k, m4); m4.decompose(v, q, sc); m4.compose(v.clone().setY(v.y + sc.y + 0.8), q.identity(), new THREE.Vector3(0.9, 1.3, 0.9)); fm.setMatrixAt(k, m4); fm.setColorAt(k, col.set(oc[k % oc.length])); });
+        G.add(fm);
+      }
+    }
+    if (buckets.orbs.length) {
+      const og = new THREE.SphereGeometry(1, 12, 8); const oc = T.orbCols ?? [0xffffff];
+      const om = new THREE.InstancedMesh(og, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), buckets.orbs.length);
+      buckets.orbs.forEach((p, k) => { const s = 0.6 + rnd() * 1.4; m4.compose(p, q.identity(), sc.set(s, s, s)); om.setMatrixAt(k, m4); om.setColorAt(k, col.set(oc[k % oc.length])); });
+      om.userData.bob = true; om.userData.base = 0; G.add(om); this.floaters.push(om);
+    }
+    if (buckets.cacti.length) {
+      const parts: THREE.BufferGeometry[] = [];
+      const tr = new THREE.CylinderGeometry(0.8, 0.9, 8, 8); tr.translate(0, 4, 0); parts.push(tr);
+      const a1 = new THREE.CylinderGeometry(0.55, 0.55, 3.5, 8); a1.translate(2, 5.5, 0); parts.push(a1);
+      const a1b = new THREE.CylinderGeometry(0.55, 0.55, 2.2, 8); a1b.rotateZ(Math.PI / 2); a1b.translate(1.1, 4, 0); parts.push(a1b);
+      const a2 = new THREE.CylinderGeometry(0.5, 0.5, 3, 8); a2.translate(-1.8, 4.5, 0); parts.push(a2);
+      const a2b = new THREE.CylinderGeometry(0.5, 0.5, 1.8, 8); a2b.rotateZ(Math.PI / 2); a2b.translate(-0.9, 3.2, 0); parts.push(a2b);
+      const cg2 = mergeGeometries(parts)!; parts.forEach(x => x.dispose());
+      const cm = new THREE.InstancedMesh(cg2, new THREE.MeshBasicMaterial({ color: 0xffffff }), buckets.cacti.length); const ccs = T.cactusCols ?? [0x39ff14];
+      buckets.cacti.forEach((p, k) => { const s = 0.8 + rnd() * 1.2; q.setFromEuler(new THREE.Euler(0, rnd() * 6, 0)); m4.compose(p, q, sc.set(s, s, s)); cm.setMatrixAt(k, m4); cm.setColorAt(k, col.set(ccs[k % ccs.length])); });
+      G.add(cm);
     }
     const leafTex = this.tex(leafCanvas());
     const leafMat = new THREE.MeshBasicMaterial({ map: leafTex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.1, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -294,6 +327,7 @@ export class Track {
     for (const tx of this.animTex) tx.offset.y -= dt * (tx.userData.speed ?? 1.2);
     for (const f of this.floaters) {
       if (f.userData.spin) { f.rotation.y = t * 0.05; continue; }
+      if (f.userData.bob) { f.position.y = Math.sin(t * 1.2) * 1.2; continue; }
       if (f.userData.big) { f.position.y = f.userData.base + Math.sin(t * 0.3 + f.userData.ph) * 10; continue; }
       f.rotation.y = t * 1.2 + f.userData.ph; f.position.y = f.userData.base + Math.sin(t * 1.5 + f.userData.ph) * 1.5;
     }
@@ -309,6 +343,12 @@ export class Track {
   }
 }
 
+export function makeSkyMaterial(S: Theme["sky"]) {
+  const C = (h: number) => new THREE.Color(h);
+  return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: SKY_VS, fragmentShader: SKY_FS,
+    uniforms: { uTime: { value: 0 }, uBot: { value: C(S.bot) }, uHor: { value: C(S.hor) }, uTop: { value: C(S.top) }, uN1: { value: C(S.n1) }, uN2: { value: C(S.n2) }, uN3: { value: C(S.n3) },
+      uSun1: { value: C(S.sun1) }, uSun2: { value: C(S.sun2) }, uSunOn: { value: S.sunOn }, uNebBelow: { value: S.nebBelow }, uStars: { value: S.stars }, uSunDir: { value: new THREE.Vector3(...S.sunDir).normalize() } } });
+}
 function mulberry(a: number) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function cv(w: number, h: number) { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")!] as const; }
 
@@ -336,6 +376,13 @@ function railCanvas(T: Theme) {
   g.fillStyle = gr; g.fillRect(0, 0, 128, 64); g.fillStyle = "rgba(255,255,255,0.6)"; for (let x = 0; x < 128; x += 32) g.fillRect(x, 0, 4, 64);
   return c;
 }
+function towerCanvas(kind: "windows" | "stone" | "plain") {
+  const [c, g] = cv(64, 128);
+  if (kind === "windows") { g.fillStyle = "#101018"; g.fillRect(0, 0, 64, 128); for (let y = 4; y < 128; y += 8) for (let x = 4; x < 64; x += 10) { g.fillStyle = Math.random() < 0.55 ? "#ffffff" : "#24243a"; g.fillRect(x, y, 6, 4); } }
+  else if (kind === "stone") { g.fillStyle = "#909090"; g.fillRect(0, 0, 64, 128); g.strokeStyle = "#505050"; g.lineWidth = 2; for (let y = 0; y < 128; y += 12) { g.beginPath(); g.moveTo(0, y); g.lineTo(64, y); g.stroke(); for (let x = (y / 12) % 2 ? 0 : 16; x < 64; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 12); g.stroke(); } } g.fillStyle = "#ffcc55"; g.fillRect(26, 20, 12, 18); g.fillRect(26, 70, 12, 18); }
+  else { const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#bbbbbb"); g.fillStyle = gr; g.fillRect(0, 0, 64, 128); g.fillStyle = "rgba(0,0,0,0.12)"; for (let y = 10; y < 128; y += 18) g.fillRect(0, y, 64, 3); }
+  return c;
+}
 function checkerCanvas() { const [c, g] = cv(256, 64); for (let y = 0; y < 4; y++) for (let x = 0; x < 16; x++) { g.fillStyle = (x + y) % 2 ? "#ffffff" : "#111111"; g.fillRect(x * 16, y * 16, 16, 16); } return c; }
 function chevronCanvas() {
   const [c, g] = cv(128, 128); g.fillStyle = "rgba(0,240,255,0.25)"; g.fillRect(0, 0, 128, 128);
@@ -352,10 +399,10 @@ function terrainCanvas(T: Theme) {
   }
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = cols[(x + y * 2) % cols.length]; g.fillRect(x * 64, y * 64, 64, 64); }
   g.globalCompositeOperation = "lighter";
-  const jungle = T.ground.kind === "jungle";
+  const jungle = T.ground.kind === "jungle" || T.ground.kind === "blobs"; const hues = T.ground.hues ?? [140, 50];
   for (let i = 0; i < (jungle ? 26 : 10); i++) {
     const x = Math.random() * 256, y = Math.random() * 256, r = jungle ? 6 + Math.random() * 22 : 20 + Math.random() * 60;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r); const h = jungle ? (Math.random() < 0.5 ? 140 : 50) + Math.random() * 20 : Math.floor(Math.random() * 360);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); const h = jungle ? hues[Math.floor(Math.random() * hues.length)] + Math.random() * 20 : Math.floor(Math.random() * 360);
     gr.addColorStop(0, "hsla(" + h + ",100%,55%," + (jungle ? 0.5 : 0.35) + ")"); gr.addColorStop(1, "hsla(" + h + ",100%,50%,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
   }
   g.globalCompositeOperation = "source-over";
