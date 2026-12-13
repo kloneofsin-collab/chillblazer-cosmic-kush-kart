@@ -13,7 +13,7 @@ Retro-trippy neon 3D kart racer built with **Three.js + Vite + TypeScript**. 4 t
 - **Phone:** hold sideways (or tap ⛶ for full screen + landscape lock). Left/right pads bottom-left; FIRE / DRIFT / BRAKE bottom-right. Auto-Gas is on by default.
 
 ## Weapons
-Dabs (sticky puddles) · Rolled Joint (smoke trail) · Blunt Bomb (shockwave) · Bong Bazooka (straight rocket) · Pipe Torpedo (homes in on the leader) · Rolling Paper (blinds rivals ahead)
+Dabs (sticky puddles) · Rolled Joint (smoke trail) · Blunt Bomb (shockwave) · Bong Bazooka (straight rocket) · Pipe Torpedo (homes in on the leader) · Blaze Papers (blinds rivals ahead)
 
 ## Develop
 ```

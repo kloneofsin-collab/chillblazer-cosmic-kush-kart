@@ -32,7 +32,7 @@ export const WEAPONS: WeaponInfo[] = [
   { id: "bomb", name: "Blunt Bomb", icon: "weapon-blunt-bomb.png", desc: "Lob a cherry-tipped blunt bomb that explodes in a fiery green shockwave." },
   { id: "bazooka", name: "Bong Bazooka", icon: "weapon-bong-bazooka.png", desc: "Fire a fast neon bong rocket straight ahead. Blasts the first kart hit." },
   { id: "torpedo", name: "Pipe Torpedo", icon: "weapon-pipe-torpedo.png", desc: "Homing glass-pipe torpedo that hunts down the race leader." },
-  { id: "paper", name: "Rolling Paper", icon: "weapon-rolling-paper.png", desc: "Blind everyone ahead! Papers slap across their screens for 3.5s." },
+  { id: "paper", name: "Blaze Papers", icon: "weapon-rolling-paper.png", desc: "Blind everyone ahead! Papers slap across their screens for 3.5s." },
 ];
 export const weaponInfo = (id: WeaponId) => WEAPONS.find(w => w.id === id)!;
 export const asset = (f: string) => "./assets/" + f;
