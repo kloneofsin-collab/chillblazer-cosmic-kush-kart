@@ -418,6 +418,7 @@ function kartInput(k: Kart, dt: number) {
     if (k.laneTimer <= 0) { k.laneTimer = 2 + Math.random() * 3; k.laneTarget = (Math.random() * 2 - 1) * (track.halfW - 3); }
     for (const h of hazards) { const ah = track.delta(k.s, h.s); if (ah > 0 && ah < 30 && Math.abs(h.d - k.laneTarget) < h.r + 2.5) k.laneTarget = THREE.MathUtils.clamp(h.d + (h.d > 0 ? -1 : 1) * (h.r + 4), -track.halfW + 2, track.halfW - 2); }
     if (!k.item && k.rolling <= 0) for (const b of track.itemBoxes) { const ah = track.delta(k.s, b.s); if (ah > 5 && ah < 50 && b.respawn <= 0) { if (Math.abs(b.d - k.d) < 6) { k.laneTarget = b.d; } break; } }
+    for (const c of track.colliders) { const ah = track.delta(k.s, c.s); if (ah > 0 && ah < 35 && Math.abs(c.d - k.laneTarget) < c.radius + 3.2) k.laneTarget = THREE.MathUtils.clamp(c.d - Math.sign(c.d || 1) * (c.radius + 4.5), -track.halfW + 2, track.halfW - 2); }
     if (k.blind > 0) k.laneTarget = THREE.MathUtils.clamp(k.d + k.swerve * 6, -track.halfW + 1, track.halfW - 1);
     const look = Math.max(10, k.speed * 0.45);
     const kAhead = (track.curvatureAt(k.s + look * 0.5) + track.curvatureAt(k.s + look)) * 0.5;
@@ -487,6 +488,7 @@ function updateKart(k: Kart, dt: number, t: number, racing: boolean) {
     if (k.bumpCd <= 0 && k.speed > 10) { k.speed *= 0.72; k.bumpCd = 0.4; if (k.isPlayer) { sfx.bump(); shake = Math.max(shake, 0.3); }
       const p = trackPoint(k.s, k.d, 0.8); for (let i = 0; i < 8; i++) fx.emit(p, new THREE.Vector3((Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8), new THREE.Color(0xffee88), 0.5, 0.4, 0, 0.95, 10); }
   }
+  collideProps(k);
   if (k.drifting && k.isPlayer === false && Math.random() < 0.02) k.drifting = false;
   // drift sparks
   if (k.drifting) {
@@ -526,6 +528,27 @@ function updateKart(k: Kart, dt: number, t: number, racing: boolean) {
   }
 }
 
+// solid trackside props: resolve in track space (s along, d across) so elevated crossings never false-collide
+const KART_R = 1.3;
+function collideProps(k: Kart) {
+  for (const c of track.colliders) {
+    const rr = c.radius + KART_R; const ds = track.delta(c.s, k.s); if (ds > rr || ds < -rr) continue;
+    const dd = k.d - c.d; const d2 = ds * ds + dd * dd; if (d2 >= rr * rr || Math.abs(k.pos.y - c.y) > c.halfHeight + 2.5) continue;
+    const dist = Math.sqrt(d2) || 1e-3, ns = ds / dist, nd = dd / dist; k.s += ns * (rr - dist); k.d = THREE.MathUtils.clamp(k.d + nd * (rr - dist), -track.halfW - 1.4, track.halfW + 1.4);
+    const vs = k.speed * Math.cos(k.yaw), vd = k.speed * Math.sin(k.yaw), vn = vs * ns + vd * nd; if (vn >= 0) continue;
+    const head = Math.min(1, -vn / Math.max(4, Math.abs(k.speed))); // 0 = glancing scrape, 1 = head-on slam
+    const e = 0.35 + 0.15 * head, ts = (vs - vn * ns) * (1 - 0.18 * head), td = (vd - vn * nd) * (1 - 0.18 * head);
+    const nvs = ts - e * vn * ns, nvd = td - e * vn * nd, sp = Math.hypot(nvs, nvd);
+    if (nvs >= 0) { k.speed = sp; k.yaw = THREE.MathUtils.clamp(Math.atan2(nvd, Math.max(nvs, 1e-3)), -1.35, 1.35); } else { k.speed = -Math.min(sp, 12); k.yaw = THREE.MathUtils.clamp(Math.atan2(-nvd, -nvs), -1.35, 1.35); }
+    k.drifting = false;
+    if (!k.isPlayer) { k.laneTarget = THREE.MathUtils.clamp(c.d - Math.sign(c.d || 1) * (c.radius + 5), -track.halfW + 2, track.halfW - 2); k.laneTimer = 1.5; if (k.speed < 6) k.speed = 6; }
+    if (k.bumpCd <= 0 && -vn > 4) {
+      k.bumpCd = 0.25; const p = trackPoint(k.s - ns * KART_R, k.d - nd * KART_R, 1);
+      for (let i = 0; i < 6 + Math.round(head * 10); i++) fx.emit(p, new THREE.Vector3((Math.random() - 0.5) * 10, Math.random() * 7, (Math.random() - 0.5) * 10), new THREE.Color(i % 2 ? 0xffee88 : 0xff8a3d), 0.5, 0.45, 0, 0.95, 10);
+      if (k.isPlayer) { sfx.bump(); shake = Math.max(shake, 0.25 + head * 0.6); if (head > 0.6) showBanner("BONK!"); }
+    }
+  }
+}
 function collideKarts() {
   for (let i = 0; i < karts.length; i++) for (let j = i + 1; j < karts.length; j++) {
     const a = karts[i], b = karts[j];

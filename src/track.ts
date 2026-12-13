@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { TrackDef, Theme } from "./tracks";
+import { buildWorld, type TrackCollider } from "./scenery";
+export type { TrackCollider };
 
 export const N = 1400;
 export interface TrackSample { pos: THREE.Vector3; tan: THREE.Vector3; right: THREE.Vector3; up: THREE.Vector3; k: number; theta: number; }
@@ -16,6 +18,10 @@ export class Track {
   animTex: THREE.Texture[] = [];
   floaters: THREE.Object3D[] = [];
   arches: THREE.Mesh[] = [];
+  /** solid trackside obstacles (arch legs, gantry posts, pillars, trunks, rocks...) karts bounce off */
+  colliders: TrackCollider[] = [];
+  /** per-frame animations of background set pieces */
+  anims: ((t: number) => void)[] = [];
   textures: THREE.Texture[] = [];
   minY = 0;
   sky!: THREE.Mesh; skyMat!: THREE.ShaderMaterial;
@@ -138,6 +144,7 @@ export class Track {
     this.buildGantry(G); this.buildPads(G); this.buildItemBoxes(G);
     if (T.arches) this.buildArches(G);
     this.buildScenery(G, groundY);
+    buildWorld(this, G, groundY, this.theme.arches && this.theme.archStyle !== "ring" ? this.arches.map((_, k) => ((k + 0.5) / this.arches.length) * this.length) : []);
   }
 
   /** remove from scene and free GPU memory */
@@ -157,8 +164,10 @@ export class Track {
     const pillarMat = new THREE.MeshStandardMaterial({ color: 0x220033, emissive: T.rails[1], emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.3 });
     const ringMat = new THREE.MeshBasicMaterial({ color: T.curbs[0] });
     for (const sgn of [-1, 1]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 13, 1.6), pillarMat); p.position.set(sgn * (HW + 3.4), 6.5, 0); g.add(p);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.18, 6, 16), ringMat); ring.rotation.x = Math.PI / 2; ring.position.set(sgn * (HW + 3.4), 0.3, 0); g.add(ring);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 13, 1.6), pillarMat); p.position.set(sgn * (HW + 2.3), 6.5, 0); g.add(p);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.18, 6, 16), ringMat); ring.rotation.x = Math.PI / 2; ring.position.set(sgn * (HW + 2.3), 0.3, 0); g.add(ring);
+      const pp = sm.pos.clone().addScaledVector(sm.right, sgn * (HW + 2.3));
+      this.colliders.push({ x: pp.x, y: pp.y + 6.5, z: pp.z, radius: 1.05, halfHeight: 6.5, s: 0, d: sgn * (HW + 2.3), label: "start gantry post" });
     }
     const signMat = new THREE.MeshBasicMaterial({ map: this.tex(signCanvas(this.def.name, this.def.accent)) });
     const beam = new THREE.Mesh(new THREE.BoxGeometry((HW + 4.4) * 2, 4, 1.2), [pillarMat, pillarMat, pillarMat, pillarMat, signMat, signMat]); beam.position.y = 12; g.add(beam);
@@ -188,13 +197,25 @@ export class Track {
   }
   buildArches(G: THREE.Group) {
     const cols = this.theme.archCols ?? [0xff2bd6, 0x00f0ff, 0x8a2bff, 0xff9cf2]; const ring = this.theme.archStyle === "ring";
-    const geo = ring ? new THREE.TorusGeometry(this.halfW + 6, 0.5, 8, 56) : new THREE.TorusGeometry(this.halfW + 4.5, 0.35, 8, 40, Math.PI);
+    const AR = this.halfW + 2.1;
+    const geo = ring ? new THREE.TorusGeometry(this.halfW + 6, 0.5, 8, 56) : new THREE.TorusGeometry(AR, 0.35, 8, 40, Math.PI);
+    const legGeo = new THREE.CylinderGeometry(0.75, 1.05, 2.6, 10); legGeo.translate(0, 1.3, 0);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x241638, emissive: cols[0], emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.35 });
     const n = 18;
     for (let k = 0; k < n; k++) {
       const s = ((k + 0.5) / n) * this.length; const sm = this.sample(s);
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: cols[k % cols.length], transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
       m.position.copy(sm.pos); if (ring) m.position.addScaledVector(sm.up, 4); m.lookAt(m.position.clone().add(ring ? sm.tan : new THREE.Vector3(sm.tan.x, 0, sm.tan.z))); G.add(m); this.arches.push(m);
+      if (!ring) for (const sgn of [-1, 1]) {
+        const lp = sm.pos.clone().addScaledVector(sm.right, sgn * AR); const leg = new THREE.Mesh(legGeo, legMat); leg.position.copy(lp); G.add(leg);
+        this.colliders.push({ x: lp.x, y: lp.y + 1.3, z: lp.z, radius: 1.05, halfHeight: 1.6, s, d: sgn * AR, label: "arch leg" });
+      }
     }
+  }
+  /** horizontal distance from (x,z) to the nearest road centreline point */
+  clearance(x: number, z: number) {
+    let m = 1e18; for (let i = 0; i < N; i += 2) { const p = this.pos[i]; const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < m) m = d; }
+    return Math.sqrt(m);
   }
   nearTrack(x: number, z: number, minD: number) {
     for (let i = 0; i < N; i += 3) { const p = this.pos[i]; const dx = p.x - x, dz = p.z - z; if (dx * dx + dz * dz < minD * minD) return true; }
@@ -207,6 +228,7 @@ export class Track {
     const kinds: [keyof typeof W, number][] = (["palms", "shrooms", "pillars", "leaves", "ferns", "crystals", "dabs", "towers", "orbs", "cacti"] as const).map(k => [k, W[k] ?? 0] as [keyof typeof W, number]).filter(k => k[1] > 0);
     const tot = kinds.reduce((a, k) => a + k[1], 0);
     const buckets: Record<string, THREE.Vector3[]> = { palms: [], shrooms: [], pillars: [], leaves: [], ferns: [], crystals: [], dabs: [], towers: [], orbs: [], cacti: [] };
+    const roomOf = new Map<THREE.Vector3, number>();
     const floating = T.ground.kind === "none"; const kindsHasTowers = (W.towers ?? 0) > 0 && T.towerGround;
     for (let i = 0; i < N; i += W.density) {
       for (const sgn of [-1, 1]) {
@@ -214,6 +236,10 @@ export class Track {
         if (this.nearTrack(p.x, p.z, HW + 5)) continue;
         let r = rnd() * tot; let kind = kinds[0][0];
         for (const [k, w] of kinds) { r -= w; if (r <= 0) { kind = k; break; } }
+        const room = this.clearance(p.x, p.z) - HW - 3; // free space between this prop and the nearest road edge
+        const foot = kind === "shrooms" ? 2.6 * T.shroomScale : kind === "palms" ? 6.5 : kind === "crystals" ? 6 : kind === "towers" ? (T.towerSize?.[0] ?? 10) * 0.8 : kind === "cacti" ? 2.5 : kind === "pillars" ? 2 : kind === "orbs" ? 1.5 : kind === "leaves" || kind === "dabs" ? 4 : 0;
+        if (room < foot) continue;
+        roomOf.set(p, room);
         if (kind === "leaves") p.y = this.pos[i].y + 6 + rnd() * 10;
         else if (kind === "dabs") p.y = this.pos[i].y + (rnd() - 0.5) * 30;
         else if (kind === "orbs") p.y = this.pos[i].y + 2 + rnd() * 8;
@@ -244,7 +270,7 @@ export class Track {
       const stems = new THREE.InstancedMesh(stemGeo, new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0x443322 }), shrooms.length);
       const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), shrooms.length);
       shrooms.forEach((p, k) => {
-        const s = (1 + rnd() * 2.6) * T.shroomScale; const h = 3 * s;
+        const s = Math.min((1 + rnd() * 2.6) * T.shroomScale, (roomOf.get(p) ?? 99) / 2.6); const h = 3 * s;
         m4.compose(p, q.identity(), sc.set(s * 0.8, h, s * 0.8)); stems.setMatrixAt(k, m4);
         m4.compose(p.clone().setY(p.y + h * 0.95), q.identity(), sc.set(s * 2.6, s * 1.8, s * 2.6)); caps.setMatrixAt(k, m4);
         caps.setColorAt(k, col.set(T.capCols[k % T.capCols.length]));
@@ -276,7 +302,7 @@ export class Track {
       const ttex = this.tex(towerCanvas(T.towerTex ?? "plain")); ttex.wrapS = ttex.wrapT = THREE.RepeatWrapping;
       const tm = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ map: ttex, color: 0xffffff }), buckets.towers.length);
       const [w0, w1, h0, h1] = T.towerSize ?? [10, 20, 30, 80]; const tc = T.towerCols ?? [0x888888];
-      buckets.towers.forEach((p, k) => { const w = w0 + rnd() * (w1 - w0), h = h0 + rnd() * (h1 - h0); q.setFromEuler(new THREE.Euler(0, rnd() * 3, 0)); m4.compose(p, q, sc.set(w, h, w * (0.7 + rnd() * 0.6))); tm.setMatrixAt(k, m4); tm.setColorAt(k, col.set(tc[k % tc.length])); });
+      buckets.towers.forEach((p, k) => { const w = Math.min(w0 + rnd() * (w1 - w0), (roomOf.get(p) ?? 99) / 0.8), h = h0 + rnd() * (h1 - h0); q.setFromEuler(new THREE.Euler(0, rnd() * 3, 0)); m4.compose(p, q, sc.set(w, h, w * (0.7 + rnd() * 0.6))); tm.setMatrixAt(k, m4); tm.setColorAt(k, col.set(tc[k % tc.length])); });
       G.add(tm);
       if (T.towerTex === "stone") { // glowing torch caps
         const fg = new THREE.SphereGeometry(1, 8, 6); const fm = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff }), buckets.towers.length);
@@ -311,7 +337,7 @@ export class Track {
     if (buckets.ferns.length) { // giant glowing ferns standing on the ground
       const fernGeo = new THREE.PlaneGeometry(14, 14); fernGeo.translate(0, 6.5, 0);
       const fernMat = new THREE.MeshBasicMaterial({ map: leafTex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.15, depthWrite: false, blending: THREE.AdditiveBlending, color: 0x1f7a40 });
-      for (const p of buckets.ferns) for (let j = 0; j < 2; j++) { const m = new THREE.Mesh(fernGeo, fernMat); m.position.copy(p); m.rotation.y = rnd() * Math.PI + j * 1.57; m.scale.setScalar(0.8 + rnd() * 1.2); G.add(m); }
+      for (const p of buckets.ferns) for (let j = 0; j < 2; j++) { const m = new THREE.Mesh(fernGeo, fernMat); m.position.copy(p); m.rotation.y = rnd() * Math.PI + j * 1.57; m.scale.setScalar(Math.min(0.8 + rnd() * 1.2, (roomOf.get(p) ?? 99) / 7)); G.add(m); }
     }
     // giant sky leaves
     const cx = this.pos.reduce((a, p) => a + p.x, 0) / N, cz = this.pos.reduce((a, p) => a + p.z, 0) / N;
@@ -324,6 +350,7 @@ export class Track {
 
   update(t: number, dt: number) {
     this.skyMat.uniforms.uTime.value = t;
+    for (const a of this.anims) a(t);
     for (const tx of this.animTex) tx.offset.y -= dt * (tx.userData.speed ?? 1.2);
     for (const f of this.floaters) {
       if (f.userData.spin) { f.rotation.y = t * 0.05; continue; }
