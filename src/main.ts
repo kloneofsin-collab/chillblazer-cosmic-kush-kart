@@ -136,7 +136,7 @@ function buildSelect() {
   HEROES.forEach((h, i) => {
     const el = document.createElement("div"); el.className = "card" + (i === selected ? " sel" : "");
     const bar = (n: string, v: number) => '<div>' + n + '</div><div class="bar"><i style="width:' + v * 20 + '%"></i></div>';
-    el.innerHTML = '<img src="' + asset(h.portrait) + '" alt=""/><div class="nm">' + h.name + '</div><div class="q">"' + h.quote + '"</div><div class="stats"><b>' + h.role + '</b>' + bar("Speed", h.speed) + bar("Accel", h.accel) + bar("Handling", h.handling) + '</div>';
+    el.innerHTML = '<img src="' + asset(h.kartArt) + '" alt="' + h.name + '"/><div class="nm">' + h.name + '</div><div class="q">"' + h.quote + '"</div><div class="stats"><b>' + h.role + '</b>' + bar("Speed", h.speed) + bar("Accel", h.accel) + bar("Handling", h.handling) + '</div>';
     el.onclick = () => { selected = i; initAudio(); sfx.got(); buildSelect(); };
     el.ondblclick = () => startSetupRace();
     c.appendChild(el);
@@ -186,7 +186,7 @@ function togglePause() {
 
 // preload images
 {
-  const files = ["title-banner.png", ...HEROES.map(h => h.portrait), ...WEAPONS.map(w => w.icon)];
+  const files = ["title-banner.png", ...HEROES.map(h => h.portrait), ...HEROES.map(h => h.kartArt), ...WEAPONS.map(w => w.icon)];
   let n = 0; const done = () => { if (++n >= files.length) $("loading").classList.add("hidden"); };
   files.forEach(f => { const im = new Image(); im.onload = done; im.onerror = done; im.src = asset(f); });
   setTimeout(() => $("loading").classList.add("hidden"), 5000);
@@ -663,7 +663,7 @@ function showResults() {
   if (g.race >= 3) { startCeremony(st, st.map((h, i) => ({ hero: h, info: ORD[i] + " · " + g.pts[h.id] + " pts" }))); return; }
   $("res-title").textContent = "RACE " + (g.race + 1) + " / 4 COMPLETE";
   $("res-sub").textContent = CUPS[g.cup].name + " · " + track.def.name + " · " + CLASSES[classIdx].label;
-  const pic = (id: string) => '<img src="' + asset(HEROES.find(h => h.id === id)!.portrait) + '" alt=""/>';
+  const pic = (id: string) => '<img src="' + asset(HEROES.find(h => h.id === id)!.kartArt) + '" alt=""/>';
   const pl = player.hero.id;
   $("podium").innerHTML = '<div class="col"><h3>THIS RACE</h3>' + g.last.map((r, i) => '<div class="row' + (r.id === pl ? " me" : "") + '"><span class="rk">' + ORD[i] + '</span>' + pic(r.id) + '<span class="nm">' + HEROES.find(h => h.id === r.id)!.name + '</span><span class="pt">+' + r.pts + '</span></div>').join("") + '</div>'
     + '<div class="col"><h3>CIRCUIT STANDINGS</h3>' + st.map((h, i) => '<div class="row' + (h.id === pl ? " me" : "") + '"><span class="rk">' + ORD[i] + '</span>' + pic(h.id) + '<span class="nm">' + h.name + '</span><span class="pt big">' + g.pts[h.id] + '</span></div>').join("") + '</div>';
@@ -686,7 +686,7 @@ function startCeremony(order: Hero[], rows: { hero: Hero; info: string }[]) {
   $("cer-title").textContent = gp ? "🏆 CIRCUIT CHAMPION!" : "🏁 PODIUM FINISH!";
   $("cer-sub").textContent = (gp ? CUPS[gp.cup].name : track.def.name) + " · " + cl.label + " " + cl.nick;
   const medals = ["🥇", "🥈", "🥉"]; const pid = HEROES[selected].id;
-  $("cer-top3").innerHTML = rows.slice(0, 3).map((r, i) => '<div class="ct m' + (i + 1) + (r.hero.id === pid ? " me" : "") + '"><img src="' + asset(r.hero.portrait) + '" alt=""/><div><div class="md">' + medals[i] + " " + r.hero.name + (r.hero.id === pid ? " (YOU)" : "") + '</div><div class="inf">' + r.info + '</div></div></div>').join("");
+  $("cer-top3").innerHTML = rows.slice(0, 3).map((r, i) => '<div class="ct m' + (i + 1) + (r.hero.id === pid ? " me" : "") + '"><img src="' + asset(r.hero.kartArt) + '" alt=""/><div><div class="md">' + medals[i] + " " + r.hero.name + (r.hero.id === pid ? " (YOU)" : "") + '</div><div class="inf">' + r.info + '</div></div></div>').join("");
   $("cer-rest").innerHTML = rows.slice(3).map((r, i) => '<span class="' + (r.hero.id === pid ? "me" : "") + '">' + ORD[i + 3] + " " + r.hero.name + " — " + r.info.replace(/^\S+ · /, "") + '</span>').join("");
   $("cer-rest").classList.add("hidden");
   $("btn-cer-next").textContent = gp ? "NEXT CUP ▶" : "NEXT TRACK ▶";

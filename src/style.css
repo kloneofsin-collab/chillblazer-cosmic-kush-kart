@@ -193,3 +193,13 @@ body.short #cup-tabs .cup { padding: 2px 10px; }
 body.short #select .card img { height: calc(var(--vh, 1vh) * 15); }
 body.short .tcard canvas { height: calc(var(--vh, 1vh) * 9); }
 #select{overflow-x:hidden}
+
+/* v4: custom hero-on-kart illustrations */
+#select .card img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; object-position: center; }
+body.short #select .card img { height: auto; aspect-ratio: 4 / 3; max-height: calc(var(--vh, 1vh) * 24); }
+#results .row img { width: clamp(30px, calc(var(--vh, 1vh) * 7.6), 52px); height: auto; aspect-ratio: 4 / 3; border-radius: 6px; }
+#results .row { padding: 0; }
+#cer-top3 { align-items: stretch; }
+.ct { border-radius: 12px; padding: 3px 8px 3px 3px; }
+.ct img { width: clamp(52px, calc(var(--vh, 1vh) * 13), 96px); height: auto; aspect-ratio: 4 / 3; border-radius: 8px; object-position: center; }
+body.short .ct img { width: calc(var(--vh, 1vh) * 15); }

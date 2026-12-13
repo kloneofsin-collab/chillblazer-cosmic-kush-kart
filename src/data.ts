@@ -6,21 +6,23 @@ export interface Hero {
   body: number; accent: number; glow: number; skin: number; hair: number;
   style: "mask" | "beard" | "windswept" | "cape" | "hood" | "wavy";
   portrait: string;
+  /** custom hero-on-kart illustration (4:3) */
+  kartArt: string;
 }
 
 export const HEROES: Hero[] = [
   { id: "chillblazer", name: "ChillBlazer", quote: "Infinite power... and chill!", role: "Balanced", speed: 4, accel: 4, handling: 4,
-    body: 0x19ff3c, accent: 0x111111, glow: 0x39ff14, skin: 0xe0ac7e, hair: 0x5a3416, style: "mask", portrait: "portrait-chillblazer.png" },
+    body: 0x19ff3c, accent: 0x111111, glow: 0x39ff14, skin: 0xe0ac7e, hair: 0x5a3416, style: "mask", portrait: "portrait-chillblazer.png", kartArt: "kart-chillblazer.webp" },
   { id: "indica", name: "Indica Immortal", quote: "Unbreakable body. Unstoppable chill.", role: "Heavy", speed: 5, accel: 3, handling: 3, heavy: true,
-    body: 0x1d5e1d, accent: 0x7a8a6a, glow: 0xa6ff00, skin: 0xd09a70, hair: 0x2b1a0c, style: "beard", portrait: "portrait-indica-immortal.png" },
+    body: 0x1d5e1d, accent: 0x7a8a6a, glow: 0xa6ff00, skin: 0xd09a70, hair: 0x2b1a0c, style: "beard", portrait: "portrait-indica-immortal.png", kartArt: "kart-indica-immortal.webp" },
   { id: "sativa", name: "Sativa Sentinel", quote: "Too fast, too creative to catch!", role: "Speedster", speed: 5, accel: 5, handling: 3,
-    body: 0xd8ff1a, accent: 0x1a3d00, glow: 0xf5ff40, skin: 0xe8b88e, hair: 0xc78a2a, style: "windswept", portrait: "portrait-sativa-sentinel.png" },
+    body: 0xd8ff1a, accent: 0x1a3d00, glow: 0xf5ff40, skin: 0xe8b88e, hair: 0xc78a2a, style: "windswept", portrait: "portrait-sativa-sentinel.png", kartArt: "kart-sativa-sentinel.webp" },
   { id: "kush", name: "Kush Knight", quote: "Justice from the shadows.", role: "Drift/Handling", speed: 3, accel: 4, handling: 5,
-    body: 0x0f3a1a, accent: 0x050505, glow: 0x22ff88, skin: 0xc68e62, hair: 0x101010, style: "cape", portrait: "portrait-kush-knight.png" },
+    body: 0x0f3a1a, accent: 0x050505, glow: 0x22ff88, skin: 0xc68e62, hair: 0x101010, style: "cape", portrait: "portrait-kush-knight.png", kartArt: "kart-kush-knight.webp" },
   { id: "ghost", name: "Ganja Ghost", quote: "Phasing through reality itself.", role: "Agile", speed: 4, accel: 5, handling: 4,
-    body: 0x0b5a5a, accent: 0x7dffc8, glow: 0x5dffd0, skin: 0xbfe8d8, hair: 0x0a2a2a, style: "hood", portrait: "portrait-ganja-ghost.png" },
+    body: 0x0b5a5a, accent: 0x7dffc8, glow: 0x5dffd0, skin: 0xbfe8d8, hair: 0x0a2a2a, style: "hood", portrait: "portrait-ganja-ghost.png", kartArt: "kart-ganja-ghost.webp" },
   { id: "haze", name: "Haze Huntress", quote: "Hybrid power meets stealthy chill.", role: "Hybrid", speed: 4, accel: 4, handling: 5,
-    body: 0x1d5cff, accent: 0x22dd55, glow: 0x33ccff, skin: 0xe6b490, hair: 0x6b2f12, style: "wavy", portrait: "portrait-haze-huntress.png" },
+    body: 0x1d5cff, accent: 0x22dd55, glow: 0x33ccff, skin: 0xe6b490, hair: 0x6b2f12, style: "wavy", portrait: "portrait-haze-huntress.png", kartArt: "kart-haze-huntress.webp" },
 ];
 
 export interface WeaponInfo { id: WeaponId; name: string; icon: string; desc: string; }

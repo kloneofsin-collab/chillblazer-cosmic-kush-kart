@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Hero } from "./data";
+import { asset, type Hero } from "./data";
 import { makeKart, type Kart, type Particles } from "./kart";
 import { makeSkyMaterial, leafCanvas } from "./track";
 
@@ -19,6 +19,7 @@ export class VictoryStage {
   sky: THREE.Mesh; skyMat: THREE.ShaderMaterial;
   racers: { kart: Kart; slot: number; delay: number; parkedAt: number }[] = [];
   spots: THREE.Mesh[] = []; trophy: THREE.Group; floorMat: THREE.MeshStandardMaterial; trims: THREE.MeshBasicMaterial[] = [];
+  jumbo: THREE.Mesh | null = null; jumboFrame: THREE.MeshBasicMaterial | null = null; private disposed = false;
   t = 0; fwTimer = 0; private scene: THREE.Scene; private fx: Particles; textures: THREE.Texture[] = [];
   camPos = new THREE.Vector3(0, 10, 60); camLook = new THREE.Vector3(0, 3, 10);
 
@@ -46,6 +47,21 @@ export class VictoryStage {
     const wallTex = this.tex(wallCanvas());
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 18), new THREE.MeshBasicMaterial({ map: wallTex, transparent: true }));
     wall.position.set(0, STAGE_Y + 13, -18); G.add(wall);
+    // champion jumbotron (1st place hero-on-kart art) mounted in front of the back wall
+    {
+      const W = 22, Hh = 16.5, JY = STAGE_Y + 10.6;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 1.2, Hh + 1.2, 0.5), new THREE.MeshBasicMaterial({ color: 0x1a0030 }));
+      frame.position.set(0, JY, -17.2); G.add(frame);
+      this.jumboFrame = new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+      const f2 = new THREE.Mesh(new THREE.BoxGeometry(W + 1.9, Hh + 1.9, 0.3), this.jumboFrame); f2.position.set(0, JY, -17.45); G.add(f2);
+      const loader = new THREE.TextureLoader();
+      loader.load(asset(top3[0].kartArt), tex => {
+        if (this.disposed) { tex.dispose(); return; }
+        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; this.textures.push(tex);
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(W, Hh), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+        scr.position.set(0, JY, -16.9); G.add(scr); this.jumbo = scr;
+      });
+    }
     // podiums, ramps, lanes
     SLOTS.forEach((sl, i) => {
       const mat = new THREE.MeshStandardMaterial({ color: sl.col, metalness: 0.9, roughness: 0.2, emissive: sl.col, emissiveIntensity: 0.35 });
@@ -79,7 +95,7 @@ export class VictoryStage {
     const leaf = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: this.tex(leafCanvas()), transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
     leaf.position.y = 9.4; this.trophy.add(leaf);
     const halo = new THREE.Mesh(new THREE.TorusGeometry(5, 0.15, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending })); halo.rotation.x = Math.PI / 2; halo.position.y = 3.6; this.trophy.add(halo);
-    this.trophy.position.set(0, STAGE_Y + 11, PZ - 4); G.add(this.trophy);
+    this.trophy.scale.setScalar(0.5); this.trophy.position.set(0, STAGE_Y + 20.2, PZ - 12); G.add(this.trophy);
     const pl = new THREE.PointLight(0xffd88a, 400, 90, 1.6); pl.position.set(0, 22, 6); G.add(pl);
     // racers
     top3.forEach((h, i) => {
@@ -131,7 +147,8 @@ export class VictoryStage {
     this.floorMat.emissiveIntensity = 0.55 + Math.sin(T * 4) * 0.3;
     this.trims.forEach((m, i) => m.color.setHSL((T * 0.2 + i * 0.25) % 1, 1, 0.55));
     this.spots.forEach(s => { s.rotation.z = Math.sin(T * 0.8 + s.userData.ph) * 0.45; s.rotation.x = Math.cos(T * 0.6 + s.userData.ph) * 0.25; });
-    this.trophy.rotation.y = T * 0.8; this.trophy.position.y = STAGE_Y + 11 + Math.sin(T * 1.5) * 0.6;
+    this.trophy.rotation.y = T * 0.8; this.trophy.position.y = STAGE_Y + 20.2 + Math.sin(T * 1.5) * 0.4;
+    if (this.jumboFrame) this.jumboFrame.color.setHSL(0.13 + Math.sin(T * 2) * 0.03, 1, 0.5 + Math.sin(T * 5) * 0.1);
     this.fwTimer -= dt;
     if (T > 2 && this.fwTimer <= 0) { this.fwTimer = this.driveDone ? 0.35 : 0.8; this.burst(new THREE.Vector3((Math.random() - 0.5) * 70, 18 + Math.random() * 20, -10 - Math.random() * 25), 60); }
     if (Math.random() < 0.6) { // rising confetti
@@ -152,6 +169,7 @@ export class VictoryStage {
     for (let i = 0; i < n; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(8 + Math.random() * 10); this.fx.emit(p, v, new THREE.Color().setHSL((base + Math.random() * 0.25) % 1, 1, 0.6), 1 + Math.random(), 0.9 + Math.random() * 0.6, 0, 0.94, 6); }
   }
   dispose() {
+    this.disposed = true;
     const mats = new Set<THREE.Material>(); const geos = new Set<THREE.BufferGeometry>();
     const collect = (o: THREE.Object3D) => o.traverse(c => { const m = c as THREE.Mesh; if (m.geometry) geos.add(m.geometry); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach(x => mats.add(x)); });
     collect(this.group); collect(this.sky);
@@ -175,7 +193,7 @@ function wallCanvas() {
   const [c, g] = cv(1024, 300);
   const gr = g.createLinearGradient(0, 0, 1024, 0); gr.addColorStop(0, "rgba(255,43,214,0)"); gr.addColorStop(0.5, "rgba(80,0,120,0.75)"); gr.addColorStop(1, "rgba(0,240,255,0)");
   g.fillStyle = gr; g.fillRect(0, 40, 1024, 220);
-  g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 110px Trebuchet MS, sans-serif"; g.shadowBlur = 30; g.shadowColor = "#39ff14"; g.fillStyle = "#ffffff"; g.fillText("VICTORY", 512, 130);
-  g.font = "900 40px Trebuchet MS, sans-serif"; g.shadowColor = "#ff2bd6"; g.fillStyle = "#ffd700"; g.fillText("✦ CHILLBLAZER COSMIC KUSH KART ✦", 512, 225);
+  g.textAlign = "center"; g.textBaseline = "middle"; for (const [x, al] of [[150, "left"], [874, "right"]] as [number, CanvasTextAlign][]) { g.textAlign = al; g.font = "900 96px Trebuchet MS, sans-serif"; g.shadowBlur = 30; g.shadowColor = "#39ff14"; g.fillStyle = "#ffffff"; g.save(); g.translate(x, 150); g.rotate(-Math.PI / 2); g.fillText("VICTORY", 0, 0); g.restore(); }
+  g.textAlign = "center"; g.font = "900 26px Trebuchet MS, sans-serif"; g.shadowColor = "#ff2bd6"; g.fillStyle = "#ffd700"; g.fillText("✦ CHAMPION ✦", 150, 272); g.fillText("✦ CHAMPION ✦", 874, 272);
   return c;
 }
