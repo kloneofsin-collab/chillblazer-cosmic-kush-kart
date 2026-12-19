@@ -346,12 +346,13 @@ function placeKart(k: Kart, t: number) {
   track.sample(k.s, sm);
   const fwd = tmpV.copy(sm.tan).multiplyScalar(Math.cos(k.yaw)).addScaledVector(sm.right, Math.sin(k.yaw)).normalize();
   k.fwd.copy(fwd);
-  k.pos.copy(sm.pos).addScaledVector(sm.right, k.d).addScaledVector(sm.up, 0.05 + k.hop);
+  k.pos.copy(sm.pos).addScaledVector(sm.right, k.d).addScaledVector(sm.up, 0.05 + k.hop + k.jumpY);
   const root = k.model.root; root.position.copy(k.pos);
   root.up.copy(sm.up); root.lookAt(tmpV2.copy(k.pos).add(fwd));
   const body = k.model.body;
   const driftYaw = k.drifting ? k.driftDir * 0.38 : 0;
   body.rotation.y += ((k.spin > 0 ? k.spinAngle : driftYaw) - body.rotation.y) * (k.spin > 0 ? 1 : 0.2);
+  body.rotation.x = k.jumpPitch;
   body.rotation.z = -k.steer * 0.06 * Math.min(1, k.speed / 30) + (k.sticky > 0 ? Math.sin(t * 18) * 0.08 : 0);
   body.position.y = Math.sin(t * 25 + k.idx) * 0.03 * Math.min(1, k.speed / 20);
   k.wheelRot += k.speed * 0.033 * 2;
@@ -364,7 +365,11 @@ function placeKart(k: Kart, t: number) {
     else f.scale.set(1, boosting ? 1.6 + Math.random() * 0.8 : 0.5 + Math.random() * 0.3, 1);
     (f.material as THREE.MeshBasicMaterial).color.setHex(surging ? (Math.random() < 0.5 ? 0x39ff14 : 0x7dff5b) : boosting ? 0xff7a00 : 0x00f0ff);
   }
-  const g = k.model.glow; (g.material as THREE.MeshBasicMaterial).opacity = 0.4 + Math.sin(t * 6 + k.idx) * 0.15;
+  const g = k.model.glow;
+  g.position.y = 0.07 - k.jumpY;
+  const airFade = THREE.MathUtils.clamp(1 - k.jumpY * 0.09, 0.28, 1);
+  g.scale.setScalar(airFade);
+  (g.material as THREE.MeshBasicMaterial).opacity = (0.4 + Math.sin(t * 6 + k.idx) * 0.15) * airFade;
   if (k.model.cape) {
     const cape = k.model.cape; const pa = (cape.geometry.getAttribute("position") as THREE.BufferAttribute); const base = cape.userData.base as Float32Array;
     const sp = Math.min(1, k.speed / 40);
@@ -657,6 +662,9 @@ function kartInput(k: Kart, dt: number) {
     for (const h of hazards) { const ah = track.delta(k.s, h.s); if (ah > 0 && ah < 30 && Math.abs(h.d - k.laneTarget) < h.r + 2.5) k.laneTarget = THREE.MathUtils.clamp(h.d + (h.d > 0 ? -1 : 1) * (h.r + 4), -track.halfW + 2, track.halfW - 2); }
     if (!k.item && k.rolling <= 0) for (const b of track.itemBoxes) { const ah = track.delta(k.s, b.s); if (ah > 5 && ah < 50 && b.respawn <= 0) { if (Math.abs(b.d - k.d) < 6) { k.laneTarget = b.d; } break; } }
     for (const c of track.colliders) { const ah = track.delta(k.s, c.s); if (ah > 0 && ah < 35 && Math.abs(c.d - k.laneTarget) < c.radius + 3.2) k.laneTarget = THREE.MathUtils.clamp(c.d - Math.sign(c.d || 1) * (c.radius + 4.5), -track.halfW + 2, track.halfW - 2); }
+    for (const cr of track.crossers) { const ah = track.delta(k.s, cr.s); if (ah > 0 && ah < 34 && Math.abs(cr.d - k.laneTarget) < cr.radius + 3.5) k.laneTarget = THREE.MathUtils.clamp(cr.d + (cr.d > 0 ? -1 : 1) * 6.5, -track.halfW + 2, track.halfW - 2); }
+    for (const bu of track.burrows) { const ah = track.delta(k.s, bu.s); if ((bu.active || bu.telegraph) && ah > 0 && ah < 32 && Math.abs(bu.d - k.laneTarget) < bu.radius + 3.0) k.laneTarget = THREE.MathUtils.clamp(bu.d + (bu.d > 0 ? -1 : 1) * 5.5, -track.halfW + 2, track.halfW - 2); }
+    for (const lt of track.livingTrees) { const ah = track.delta(k.s, lt.s); if ((lt.danger || lt.telegraph) && ah > 0 && ah < 42 && k.laneTarget * lt.side > -1) k.laneTarget = THREE.MathUtils.clamp(-lt.side * (track.halfW * 0.55), -track.halfW + 2, track.halfW - 2); }
     if (k.blind > 0) k.laneTarget = THREE.MathUtils.clamp(k.d + k.swerve * 6, -track.halfW + 1, track.halfW - 1);
     if (k.blazed > 0) k.laneTarget = THREE.MathUtils.clamp(k.d + Math.sin(raceTime * 2.6 + k.idx) * 7 * k.swerve, -track.halfW + 1, track.halfW - 1);
     const look = Math.max(10, k.speed * 0.45);
@@ -686,13 +694,34 @@ function updateKart(k: Kart, dt: number, t: number, racing: boolean) {
   // timers
   k.boost = Math.max(0, k.boost - dt); k.sticky = Math.max(0, k.sticky - dt); k.hazed = Math.max(0, k.hazed - dt);
   k.invuln = Math.max(0, k.invuln - dt); k.bumpCd = Math.max(0, k.bumpCd - dt);
+  k.jumpCd = Math.max(0, k.jumpCd - dt); k.critterCd = Math.max(0, k.critterCd - dt); k.treeCd = Math.max(0, k.treeCd - dt);
   if (k.blind > 0) { k.blind -= dt; if (k.blind <= 0 && k.isPlayer) peelPapers(); }
   if (k.ult > 0) { k.ult -= dt; k.spin = 0; if (k.ult <= 0) endUlt(k); }
   if (k.blazed > 0) { k.blazed -= dt; if (k.blazed <= 0) clearBlaze(k); }
   if (k.surge > 0) k.surge = Math.max(0, k.surge - dt);
   if (k.scorch > 0) { k.scorch -= dt; if (k.scorch <= 0) clearScorch(k); }
-  // hop / vertical
+  // hop / vertical & road-jump airtime
   k.vy -= 30 * dt; k.hop = Math.max(0, k.hop + k.vy * dt); if (k.hop <= 0) k.vy = 0;
+  const wasAir = k.jumpY > 0.25;
+  if (k.jumpY > 0 || k.jumpVy > 0) {
+    k.jumpVy -= 34 * dt;
+    k.jumpY += k.jumpVy * dt;
+    if (k.jumpY <= 0) {
+      k.jumpY = 0;
+      if (wasAir && k.jumpVy < -5) {
+        k.vy = 2.8;
+        k.boost = Math.max(k.boost, 0.45);
+        if (k.isPlayer) { sfx.land(); shake = Math.max(shake, 0.28); }
+        const lp = trackPoint(k.s, k.d, 0.4);
+        const dc = new THREE.Color(track.theme.dustColor ?? 0xc97b42);
+        for (let i = 0; i < 12; i++) smokeFx.emit(lp, new THREE.Vector3((Math.random() - 0.5) * 9, 1.5 + Math.random() * 3.5, (Math.random() - 0.5) * 9), dc, 1.4 + Math.random() * 1.1, 0.65, 1.2, 0.94, 0);
+        for (let i = 0; i < 8; i++) fx.emit(lp, new THREE.Vector3((Math.random() - 0.5) * 8, 2 + Math.random() * 4, (Math.random() - 0.5) * 8), new THREE.Color(track.def.accent), 0.5, 0.35, 0, 0.94, 8);
+      }
+      k.jumpVy = 0;
+    }
+  }
+  const targetPitch = (k.jumpY > 0.05 || k.jumpVy > 1) ? -THREE.MathUtils.clamp(k.jumpVy * 0.02, -0.22, 0.36) : 0;
+  k.jumpPitch += (targetPitch - k.jumpPitch) * Math.min(1, dt * 10);
   let max = k.maxSpeed;
   if (!k.isPlayer && !k.finished) { const gap = track.length * 0 + (player.s - k.s); const rb = CLASSES[classIdx].rubber; max *= 1 + THREE.MathUtils.clamp(gap / 350, rb[0], rb[1]); }
   if (k.boost > 0) max *= 1.38; if (k.sticky > 0) max *= 0.38; if (k.hazed > 0) max *= 0.6; if (k.blind > 0 && !k.isPlayer) max *= 0.75;
@@ -756,6 +785,66 @@ function updateKart(k: Kart, dt: number, t: number, racing: boolean) {
   if (k.jointTimer > 0) {
     k.jointTimer -= dt; k.jointEmit -= dt;
     if (k.jointEmit <= 0) { k.jointEmit = 0.11; hazards.push({ kind: "smoke", s: k.s - 3, d: k.d, r: 3.4, life: 4, owner: k, age: 0 }); }
+  }
+  // dirt dust kicked up behind rear tires on dirt tracks
+  if (track.theme.road.dirt && k.jumpY <= 0.12 && k.hop <= 0.12 && k.speed > 10 && Math.random() < dt * 22) {
+    track.sample(k.s, sm);
+    const dc = new THREE.Color(track.theme.dustColor ?? 0xb06a38);
+    for (const sx of [-0.9, 0.9]) {
+      const dp = tmpV.copy(k.pos).addScaledVector(k.fwd, -1.7).addScaledVector(sm.right, sx); dp.y += 0.3;
+      smokeFx.emit(dp, k.fwd.clone().multiplyScalar(-3).add(new THREE.Vector3((Math.random() - 0.5) * 2.2, 1.2 + Math.random() * 1.8, (Math.random() - 0.5) * 2.2)), dc, 0.9 + Math.random() * 0.9, 0.65, 1.1, 0.95, 0);
+    }
+  }
+  // road jumps (3D ramps -> smooth climb + airtime launch!)
+  for (const j of track.jumps) {
+    const a = track.delta(j.s, k.s);
+    if (a >= 0 && a <= j.len + 1.2 && Math.abs(k.d - j.d) < j.halfW + 0.85) {
+      const rampH = j.height * THREE.MathUtils.clamp(a / j.len, 0, 1);
+      if (k.jumpY < rampH) k.jumpY = rampH;
+      if (k.jumpCd <= 0 && a >= j.len * 0.55 && k.speed > 12) {
+        const spFactor = 0.65 + 0.45 * Math.min(1.4, k.speed / Math.max(20, k.maxSpeed));
+        k.jumpVy = Math.max(13, j.power * spFactor);
+        k.jumpCd = 0.65;
+        k.drifting = false;
+        const jp = trackPoint(k.s, k.d, k.jumpY + 0.3);
+        const dc = new THREE.Color(track.theme.dustColor ?? 0xc97b42);
+        for (let i = 0; i < 10; i++) smokeFx.emit(jp, new THREE.Vector3((Math.random() - 0.5) * 7, 1 + Math.random() * 3, (Math.random() - 0.5) * 7), dc, 1.2 + Math.random(), 0.55, 1, 0.94, 0);
+        if (k.isPlayer) { sfx.jump(); if (k.jumpVy >= 17) showBanner("AIRTIME!"); }
+      }
+    }
+  }
+  // road creatures (crossing + hole-jumping) & leaning living haunted trees
+  if (k.ult <= 0 && !k.finished) {
+    for (const cr of track.crossers) {
+      if (k.critterCd <= 0 && k.jumpY < 1.9 && Math.abs(track.delta(cr.s, k.s)) < 2.2 && Math.abs(k.d - cr.d) < cr.radius + 1.0) {
+        k.critterCd = 1.2;
+        if (k.invuln <= 0) {
+          hitKart(k, 0.85);
+          if (k.isPlayer) { sfx.critter(); showBanner("CRITTER!"); shake = Math.max(shake, 0.65); }
+        }
+      }
+    }
+    for (const bu of track.burrows) {
+      if (k.critterCd <= 0 && bu.active && bu.emergeY > 0.55 && Math.abs(track.delta(bu.s, k.s)) < 2.1 && Math.abs(k.d - bu.d) < bu.radius + 1.0 && Math.abs(k.jumpY - bu.emergeY) < 1.8) {
+        k.critterCd = 1.2;
+        if (k.invuln <= 0) {
+          hitKart(k, 0.9);
+          if (k.isPlayer) { sfx.critter(); showBanner("BURROW CRITTER!"); shake = Math.max(shake, 0.65); }
+        }
+      }
+    }
+    for (const lt of track.livingTrees) {
+      if (k.treeCd <= 0 && lt.danger && k.jumpY < 4.5 && Math.abs(track.delta(lt.s, k.s)) < 3.6 && k.d >= lt.hitDMin && k.d <= lt.hitDMax) {
+        k.treeCd = 1.4;
+        if (k.invuln <= 0) {
+          hitKart(k, 1.15);
+          k.d = THREE.MathUtils.clamp(k.d - lt.side * 3.5, -track.halfW + 1, track.halfW - 1);
+          const tp = trackPoint(k.s, k.d, 1.5);
+          for (let i = 0; i < 20; i++) fx.emit(tp, new THREE.Vector3((Math.random() - 0.5) * 12, 2 + Math.random() * 8, (Math.random() - 0.5) * 12), new THREE.Color(i % 2 ? 0xd84bff : 0x39ff14), 0.7, 0.5, 1, 0.94, 8);
+          if (k.isPlayer) { sfx.treeWhack(); showBanner("TREE WHACK!"); shake = Math.max(shake, 0.9); }
+        }
+      }
+    }
   }
   // boost pads
   for (const p of track.boostPads) {
@@ -852,7 +941,7 @@ function updateHazards(dt: number) {
     for (const k of karts) {
       if (k.finished || (k === h.owner && h.age < 1.2)) continue;
       const ds = track.delta(h.s, k.s), dd = k.d - h.d;
-      if (ds * ds + dd * dd < (h.r + 1) * (h.r + 1) && k.hop < 1.5) {
+      if (ds * ds + dd * dd < (h.r + 1) * (h.r + 1) && (k.hop + k.jumpY) < 1.5) {
         if (h.kind === "dab") {
           if (k.sticky <= 0 && k.invuln <= 0) { k.sticky = 1.6; k.speed *= 0.55; if (k.isPlayer) { sfx.splat(); showGoo(); showBanner("STUCK IN THE DAB!"); } h.life = Math.min(h.life, 6); }
         } else {

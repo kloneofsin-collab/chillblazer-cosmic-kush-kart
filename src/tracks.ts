@@ -1,7 +1,8 @@
 export interface Theme {
   sky: { bot: number; hor: number; top: number; n1: number; n2: number; n3: number; sun1: number; sun2: number; sunOn: number; nebBelow: number; stars: number; sunDir: [number, number, number] };
   fog: number; fogDensity: number; hemi: [number, number]; exposure: number;
-  road: { base: string; grid: string; stripe: string; edge: string; rainbow?: boolean };
+  road: { base: string; grid: string; stripe: string; edge: string; rainbow?: boolean; dirt?: "clay" | "mud" | "forest" | "haunted" };
+  dustColor?: number;
   curbs: number[]; curbPulse: "none" | "gold" | "rainbow";
   rails: [number, number]; railGrad: [string, string, string];
   ground: { kind: "checker" | "grid" | "jungle" | "blobs" | "none"; colors: string[]; hues?: number[] };
@@ -19,6 +20,11 @@ export interface TrackDef {
   cp: [number, number, number][];   // x, z, y
   pads: [number, number][];         // [fraction, lateral offset]
   items: number[];                  // fractions
+  jumps?: { frac: number; d?: number; halfW?: number; len?: number; height?: number; power?: number }[];
+  crossers?: { frac: number; kind: "jackalope" | "frog" | "fox" | "wisp"; speed?: number; phase?: number }[];
+  burrows?: { frac: number; d: number; kind: "gopher" | "toad" | "critter"; period?: number; phase?: number }[];
+  hollowTrees?: { frac: number; len?: number }[];
+  livingTrees?: { frac: number; side: -1 | 1; period?: number; phase?: number }[];
   theme: Theme;
 }
 
@@ -263,6 +269,176 @@ export const TRACKS: TrackDef[] = [
       orbCols: [0x00f0ff, 0xff2bd6, 0x39ff14], arches: true, archStyle: "ring", archCols: [0x00f0ff, 0xff2bd6, 0x39ff14], supports: false,
     },
   },
+  // ==================== WILD DIRT CUP (4 Dirt Tracks) ====================
+  {
+    id: "clay", name: "Red Clay Canyon", tag: "DIRT CANYON", vibe: "Red-earth canyon rally: mesa jumps, darting jackalopes & popping burrow gophers", accent: "#ff6b35", laps: 3,
+    halfW: 12.5, scale: 1.38, yScale: 1.0, yOffset: 2,
+    cp: [[0, 0, 0], [0, -110, 6], [25, -210, 14], [95, -280, 8], [190, -295, 16], [275, -250, 6], [310, -165, 12],
+      [285, -75, 4], [325, 15, 14], [305, 105, 6], [235, 165, 12], [150, 175, 4], [75, 200, 10], [5, 155, 6], [-20, 80, 2]],
+    pads: [[0.04, 0], [0.27, -4], [0.54, 4], [0.78, 0]],
+    items: [0.11, 0.34, 0.59, 0.83],
+    jumps: [
+      { frac: 0.09, d: 0, halfW: 6, len: 11, height: 2.5, power: 19 },
+      { frac: 0.23, d: 3, halfW: 5, len: 10, height: 2.3, power: 18 },
+      { frac: 0.44, d: -2, halfW: 5.5, len: 11, height: 2.6, power: 19.5 },
+      { frac: 0.67, d: 0, halfW: 6, len: 11, height: 2.5, power: 19 },
+      { frac: 0.88, d: 0, halfW: 6, len: 10.5, height: 2.4, power: 18.5 },
+    ],
+    crossers: [
+      { frac: 0.16, kind: "jackalope", speed: 0.6, phase: 0.0 },
+      { frac: 0.38, kind: "jackalope", speed: 0.68, phase: 0.35 },
+      { frac: 0.61, kind: "jackalope", speed: 0.62, phase: 0.68 },
+      { frac: 0.81, kind: "jackalope", speed: 0.72, phase: 0.18 },
+    ],
+    burrows: [
+      { frac: 0.20, d: -4, kind: "gopher", period: 3.4, phase: 0.2 },
+      { frac: 0.49, d: 4.5, kind: "gopher", period: 3.2, phase: 1.1 },
+      { frac: 0.73, d: -3.5, kind: "gopher", period: 3.6, phase: 2.0 },
+      { frac: 0.92, d: 3, kind: "gopher", period: 3.3, phase: 0.7 },
+    ],
+    theme: {
+      sky: { bot: 0x4a1a10, hor: 0xff8a3d, top: 0x2a1848, n1: 0xff6b35, n2: 0xffd166, n3: 0x40e0d0, sun1: 0xff5e3a, sun2: 0xffe66d, sunOn: 1, nebBelow: 0, stars: 0.999, sunDir: [0.45, 0.18, -1] },
+      fog: 0x8c4228, fogDensity: 0.0017, hemi: [0xffd8a8, 0x6e2b18], exposure: 1.12,
+      road: { base: "#8b3e22", grid: "rgba(255,190,120,0.16)", stripe: "#ffd166", edge: "#ff6b35", dirt: "clay" },
+      dustColor: 0xc96a3a,
+      curbs: [0xd96b27, 0x5c2612, 0xffb84d, 0x5c2612], curbPulse: "none", rails: [0xff6b35, 0xffd166],
+      railGrad: ["rgba(255,107,53,0.85)", "rgba(255,209,102,0.3)", "rgba(64,224,208,0.7)"],
+      ground: { kind: "blobs", colors: ["#944324", "#a8522d", "#7d351a", "#bf6838"], hues: [20, 32, 12] },
+      scenery: { palms: 0, shrooms: 0, pillars: 4, leaves: 4, ferns: 0, crystals: 0, dabs: 0, towers: 16, cacti: 44, density: 7 },
+      shroomScale: 1, palmCols: [0xffffff], capCols: [0xffffff], pillarCols: [0xff6b35, 0xffd166],
+      towerCols: [0xb8522e, 0x943b1e, 0xd4723c], towerSize: [14, 30, 14, 34], towerTex: "plain", cactusCols: [0x48e048, 0x39ff14, 0xffb84d], supports: true,
+    },
+  },
+  {
+    id: "bog", name: "Muddy Bog Hollow", tag: "SWAMP DIRT", vibe: "Deep-woods muddy trail: timber kickers, hopping swamp frogs & mud-hole toads", accent: "#7dff4f", laps: 3,
+    halfW: 12.5, scale: 1.36, yScale: 1.0, yOffset: 0,
+    cp: [[0, 0, 0], [0, -100, 2], [-35, -185, 5], [15, -265, 3], [105, -295, 6], [190, -255, 2], [225, -175, 5],
+      [185, -105, 3], [235, -35, 4], [295, 30, 7], [270, 120, 3], [195, 175, 5], [110, 155, 2], [45, 185, 4], [-15, 130, 2], [-5, 65, 0]],
+    pads: [[0.05, 0], [0.31, 4], [0.58, -4], [0.84, 0]],
+    items: [0.13, 0.37, 0.62, 0.86],
+    jumps: [
+      { frac: 0.08, d: 0, halfW: 5.5, len: 10.5, height: 2.3, power: 18.5 },
+      { frac: 0.25, d: -3, halfW: 5, len: 10, height: 2.2, power: 18 },
+      { frac: 0.46, d: 2, halfW: 5.5, len: 11, height: 2.5, power: 19 },
+      { frac: 0.70, d: 0, halfW: 6, len: 10.5, height: 2.4, power: 18.5 },
+      { frac: 0.90, d: -2, halfW: 5.5, len: 10, height: 2.3, power: 18 },
+    ],
+    crossers: [
+      { frac: 0.17, kind: "frog", speed: 0.55, phase: 0.1 },
+      { frac: 0.40, kind: "frog", speed: 0.62, phase: 0.5 },
+      { frac: 0.65, kind: "frog", speed: 0.58, phase: 0.8 },
+      { frac: 0.82, kind: "frog", speed: 0.65, phase: 0.25 },
+    ],
+    burrows: [
+      { frac: 0.21, d: 4, kind: "toad", period: 3.5, phase: 0.0 },
+      { frac: 0.52, d: -4, kind: "toad", period: 3.2, phase: 1.4 },
+      { frac: 0.76, d: 3.5, kind: "toad", period: 3.6, phase: 2.2 },
+      { frac: 0.94, d: -3, kind: "toad", period: 3.4, phase: 0.8 },
+    ],
+    theme: {
+      sky: { bot: 0x061f14, hor: 0x1a6b48, top: 0x041218, n1: 0x7dff4f, n2: 0x00e6a8, n3: 0xffd147, sun1: 0x88ff66, sun2: 0xe6ff99, sunOn: 1, nebBelow: 0, stars: 0.998, sunDir: [-0.35, 0.24, -1] },
+      fog: 0x143828, fogDensity: 0.0032, hemi: [0xa6ffb0, 0x1a2e16], exposure: 1.18,
+      road: { base: "#473322", grid: "rgba(125,255,79,0.14)", stripe: "#b8ff5c", edge: "#7dff4f", dirt: "mud" },
+      dustColor: 0x6b4c30,
+      curbs: [0x6b4c30, 0x2a5422, 0x7dff4f, 0x3b2614], curbPulse: "none", rails: [0x7dff4f, 0x38d9a9],
+      railGrad: ["rgba(125,255,79,0.8)", "rgba(56,217,169,0.3)", "rgba(255,209,71,0.7)"],
+      ground: { kind: "jungle", colors: ["#163820", "#1f4728", "#263b1c", "#122b18"], hues: [110, 145, 80] },
+      scenery: { palms: 10, shrooms: 18, pillars: 0, leaves: 10, ferns: 28, crystals: 0, dabs: 0, orbs: 26, density: 6 },
+      shroomScale: 1.35, palmCols: [0x2f8a3e, 0x45a849], capCols: [0x7dff4f, 0x00f0c0, 0xffd147], pillarCols: [0x7dff4f],
+      orbCols: [0x7dff4f, 0xffe66d, 0x40ffe0], supports: true,
+    },
+  },
+  {
+    id: "creek", name: "Kush Creek Rally", tag: "FOREST RALLY", vibe: "Sun-dappled mountain dirt trail: crest jumps, sprinting foxes & dirt-burrow gophers", accent: "#ffd147", laps: 3,
+    halfW: 12.5, scale: 1.38, yScale: 1.0, yOffset: 2,
+    cp: [[0, 0, 0], [0, -120, 8], [40, -225, 16], [125, -280, 10], [215, -255, 4], [260, -175, 12], [220, -95, 18],
+      [270, -15, 10], [315, 65, 4], [275, 155, 12], [190, 195, 16], [105, 165, 8], [45, 195, 4], [-25, 140, 8], [-25, 65, 3]],
+    pads: [[0.04, 0], [0.28, -4], [0.55, 4], [0.80, 0]],
+    items: [0.12, 0.36, 0.61, 0.85],
+    jumps: [
+      { frac: 0.08, d: 0, halfW: 6, len: 11, height: 2.5, power: 19 },
+      { frac: 0.24, d: 2, halfW: 5.5, len: 10.5, height: 2.4, power: 18.5 },
+      { frac: 0.48, d: -2, halfW: 5.5, len: 11, height: 2.6, power: 19.5 },
+      { frac: 0.69, d: 0, halfW: 6, len: 11, height: 2.5, power: 19 },
+      { frac: 0.89, d: 0, halfW: 5.5, len: 10, height: 2.3, power: 18.5 },
+    ],
+    crossers: [
+      { frac: 0.16, kind: "fox", speed: 0.66, phase: 0.2 },
+      { frac: 0.39, kind: "fox", speed: 0.72, phase: 0.6 },
+      { frac: 0.63, kind: "fox", speed: 0.64, phase: 0.9 },
+      { frac: 0.83, kind: "fox", speed: 0.70, phase: 0.35 },
+    ],
+    burrows: [
+      { frac: 0.20, d: -4, kind: "gopher", period: 3.4, phase: 0.5 },
+      { frac: 0.53, d: 4, kind: "gopher", period: 3.1, phase: 1.7 },
+      { frac: 0.75, d: -3.5, kind: "gopher", period: 3.5, phase: 2.5 },
+      { frac: 0.93, d: 3.5, kind: "gopher", period: 3.3, phase: 1.0 },
+    ],
+    theme: {
+      sky: { bot: 0x1b4028, hor: 0x7cd992, top: 0x14457a, n1: 0xffd147, n2: 0x45e68a, n3: 0x40d9ff, sun1: 0xffe066, sun2: 0xffffff, sunOn: 1, nebBelow: 0, stars: 0.9995, sunDir: [0.35, 0.36, -1] },
+      fog: 0x4a7a5c, fogDensity: 0.0016, hemi: [0xfff2cc, 0x2a5430], exposure: 1.15,
+      road: { base: "#735132", grid: "rgba(255,215,120,0.16)", stripe: "#ffd147", edge: "#45e68a", dirt: "forest" },
+      dustColor: 0xa67c52,
+      curbs: [0x8c5e34, 0x2d6b34, 0xffd147, 0x2d6b34], curbPulse: "none", rails: [0xffd147, 0x45e68a],
+      railGrad: ["rgba(255,209,71,0.85)", "rgba(69,230,138,0.35)", "rgba(64,217,255,0.7)"],
+      ground: { kind: "jungle", colors: ["#245428", "#2f6b32", "#3a7838", "#1d4522"], hues: [105, 130, 50] },
+      scenery: { palms: 14, shrooms: 8, pillars: 0, leaves: 12, ferns: 34, crystals: 0, dabs: 0, orbs: 12, density: 6 },
+      shroomScale: 1.1, palmCols: [0x2a8038, 0x42a846, 0x62bf48], capCols: [0xff6b35, 0xffd147, 0x45e68a], pillarCols: [0xffd147],
+      orbCols: [0xffe066, 0x88ff99], supports: true,
+    },
+  },
+  {
+    id: "haunted_forest", name: "Trippy Haunted Hollow", tag: "HAUNTED FOREST", vibe: "Psychedelic haunted dirt woods: drive through giant hollow trees while living roadside trees lean in to whack you!", accent: "#d84bff", laps: 3,
+    halfW: 12.5, scale: 1.4, yScale: 1.0, yOffset: 0,
+    cp: [[0, 0, 0], [0, -125, 3], [20, -235, 8], [105, -300, 12], [205, -290, 6], [280, -225, 10], [295, -130, 4],
+      [245, -55, 8], [290, 35, 12], [285, 125, 6], [210, 190, 10], [115, 195, 4], [40, 165, 8], [-20, 110, 4], [-10, 55, 1]],
+    pads: [[0.04, 0], [0.33, -4], [0.60, 4], [0.85, 0]],
+    items: [0.14, 0.39, 0.65, 0.88],
+    jumps: [
+      { frac: 0.09, d: 0, halfW: 5.5, len: 10.5, height: 2.4, power: 19 },
+      { frac: 0.36, d: 0, halfW: 5.5, len: 10.5, height: 2.5, power: 19 },
+      { frac: 0.62, d: 0, halfW: 5.5, len: 10.5, height: 2.4, power: 19 },
+      { frac: 0.90, d: 0, halfW: 5.5, len: 10, height: 2.3, power: 18.5 },
+    ],
+    crossers: [
+      { frac: 0.27, kind: "wisp", speed: 0.56, phase: 0.15 },
+      { frac: 0.54, kind: "wisp", speed: 0.62, phase: 0.55 },
+      { frac: 0.79, kind: "wisp", speed: 0.58, phase: 0.85 },
+    ],
+    burrows: [
+      { frac: 0.22, d: -4, kind: "critter", period: 3.5, phase: 0.3 },
+      { frac: 0.49, d: 4, kind: "critter", period: 3.3, phase: 1.5 },
+      { frac: 0.74, d: -3.5, kind: "critter", period: 3.6, phase: 2.4 },
+    ],
+    hollowTrees: [
+      { frac: 0.15, len: 28 },
+      { frac: 0.42, len: 28 },
+      { frac: 0.68, len: 28 },
+      { frac: 0.93, len: 26 },
+    ],
+    livingTrees: [
+      { frac: 0.06, side: 1, period: 4.2, phase: 0.5 },
+      { frac: 0.20, side: -1, period: 4.4, phase: 1.6 },
+      { frac: 0.31, side: 1, period: 4.0, phase: 2.3 },
+      { frac: 0.47, side: -1, period: 4.5, phase: 0.9 },
+      { frac: 0.57, side: 1, period: 4.1, phase: 2.8 },
+      { frac: 0.72, side: -1, period: 4.3, phase: 1.2 },
+      { frac: 0.82, side: 1, period: 4.0, phase: 3.1 },
+      { frac: 0.87, side: -1, period: 4.4, phase: 0.2 },
+    ],
+    theme: {
+      sky: { bot: 0x160028, hor: 0x6b149e, top: 0x090018, n1: 0xd84bff, n2: 0x39ff14, n3: 0x00f0ff, sun1: 0xff4fd8, sun2: 0xd0a6ff, sunOn: 1, nebBelow: 0, stars: 0.996, sunDir: [0.25, 0.32, -1] },
+      fog: 0x260942, fogDensity: 0.0038, hemi: [0xe077ff, 0x143318], exposure: 1.22,
+      road: { base: "#2c1a36", grid: "rgba(57,255,20,0.16)", stripe: "#39ff14", edge: "#d84bff", dirt: "haunted" },
+      dustColor: 0x8a38cc,
+      curbs: [0xd84bff, 0x1e0b2e, 0x39ff14, 0x1e0b2e], curbPulse: "gold", rails: [0xd84bff, 0x39ff14],
+      railGrad: ["rgba(216,75,255,0.85)", "rgba(57,255,20,0.35)", "rgba(0,240,255,0.8)"],
+      ground: { kind: "blobs", colors: ["#180826", "#230c36", "#11241a", "#2b0d42"], hues: [285, 315, 115] },
+      scenery: { palms: 0, shrooms: 32, pillars: 0, leaves: 14, ferns: 20, crystals: 0, dabs: 0, orbs: 46, density: 5 },
+      shroomScale: 1.9, palmCols: [0x6b28a8], capCols: [0x00f0ff, 0xff2bd6, 0xb026ff, 0x39ff14], pillarCols: [0xd84bff],
+      orbCols: [0x39ff14, 0xff2bd6, 0x00f0ff, 0xd84bff], supports: true,
+    },
+  },
 ];
 
 export interface RaceClass { id: "50" | "100" | "150"; label: string; nick: string; speed: number; accel: number; turn: number; aiSkill: [number, number]; aiItemDelay: [number, number]; rubber: [number, number]; corner: number; }
@@ -277,5 +453,6 @@ export const CUPS: Cup[] = [
   { id: "leaf", name: "Cosmic Leaf Cup", accent: "#39ff14", tracks: [0, 1, 2, 3] },
   { id: "neon", name: "Neon Haze Cup", accent: "#ff8a3d", tracks: [4, 5, 6, 7] },
   { id: "astral", name: "Astral Toker Cup", accent: "#c04bff", tracks: [8, 9, 10, 11] },
+  { id: "dirt", name: "Wild Dirt Cup", accent: "#ff6b35", tracks: [12, 13, 14, 15] },
 ];
 export const GP_POINTS = [10, 7, 5, 3, 2, 1];

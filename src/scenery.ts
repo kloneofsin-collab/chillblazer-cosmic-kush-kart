@@ -399,6 +399,48 @@ export function buildWorld(tr: Track, G: THREE.Group, groundY: number, archS: nu
       roadside(36, (x, y, z, i, sg, _ry, k) => { const c = [0x00f0ff, 0xff2bd6, 0x39ff14][k % 3]; B.put("shiny", P.cyl, x, y, z, [0.6, 6, 0.6], 0x15152a); for (let r = 0; r < 3; r++) B.put("glow", P.tor, x, y + 1.6 + r * 1.6, z, 0.85, c, 0, Math.PI / 2); B.put("glow", P.sph, x, y + 6.6, z, 0.75, c); B.put("add", P.sph, x, y + 6.6, z, 2, c); solid(x, y + 3.2, z, 0.85, 3.3, "energy pylon", i, sg * (HW + 2)); });
       break;
     }
+    case "clay": {
+      // Red-rock canyon mesas, natural stone arches & dusty canyon boulders
+      horizon(18, 220, 480, (x, z, _a, k) => { const h = R0(45, 110), w = R0(45, 95); B.put("solid", P.cyl, x, groundY, z, [w * 0.75, h, w], k % 2 ? 0xb54822 : 0x943618); B.put("solid", P.cyl, x, groundY + h, z, [w * 0.82, 5, w * 0.82], 0xd96b38); });
+      scatter(28, 10, 65, 8, (x, y, z, _i, k) => { const h = R0(14, 34), w = R0(8, 16); B.put("solid", P.cyl, x, y - 4, z, [w * 0.65, h, w], k % 2 ? 0xa8411e : 0xc45a2c); });
+      roadside(30, (x, y, z, i, sg, _ry, k) => { const r = R0(1.2, 2.2); B.put("solid", P.sph, x, y + r * 0.6, z, [r * 1.2, r * 0.9, r], k % 2 ? 0x9c3d1c : 0xc05a2e); solid(x, y + r * 0.6, z, r * 1.1, r, "canyon boulder", i, sg * (HW + 2.5)); });
+      break;
+    }
+    case "bog": {
+      // Deep-woods swamp cypress trunks, glowing bog lanterns & mossy rocks
+      horizon(22, 160, 420, (x, z, _a, k) => { const h = R0(30, 65); B.put("solid", P.cyl, x, groundY, z, [3.2, h, 3.2], 0x2d1e12); B.put("solid", P.cone, x, groundY + h * 0.7, z, [14, 24, 14], k % 2 ? 0x1c4a26 : 0x245e30); });
+      scatter(34, 8, 55, 6, (x, y, z, _i, k) => { const h = R0(12, 24); B.put("solid", P.cyl, x, y - 4, z, [1.4, h, 1.4], 0x3b2616); B.put("solid", P.cone, x, y + h * 0.6, z, [6, 12, 6], 0x255928); B.put("glow", P.sph, x, y + h * 0.45, z, 0.7, k % 2 ? 0x7dff4f : 0xffe66d); });
+      roadside(28, (x, y, z, i, sg, _ry, k) => { const c = k % 2 ? 0x7dff4f : 0x40ffe0; B.put("solid", P.cyl, x, y, z, [0.45, 4.2, 0.45], 0x4a2f18); B.put("glow", P.sph, x, y + 4.5, z, 0.65, c); B.put("add", P.sph, x, y + 4.5, z, 1.8, c); solid(x, y + 2.1, z, 0.7, 2.2, "swamp lantern", i, sg * (HW + 2.2)); });
+      break;
+    }
+    case "creek": {
+      // Mountain pine forest ridge, rustic trail posts & sun-dappled boulders
+      horizon(24, 200, 480, (x, z, _a, k) => { const h = R0(55, 130), w = R0(55, 110); B.put("solid", P.cone, x, groundY, z, [w, h, w], k % 2 ? 0x225432 : 0x1b4228); });
+      scatter(44, 8, 60, 5, (x, y, z, _i, k) => { const h = R0(12, 26); B.put("solid", P.cyl, x, y - 4, z, [1.1, h * 0.5, 1.1], 0x5c3a1e); B.put("solid", P.cone, x, y + h * 0.3, z, [5.5, h * 0.85, 5.5], k % 2 ? 0x2c7838 : 0x3b8f42); });
+      roadside(28, (x, y, z, i, sg) => { B.put("solid", P.cyl, x, y, z, [0.45, 3.6, 0.45], 0x6b4423); B.put("glow", P.sph, x, y + 3.8, z, 0.45, 0xffd147); solid(x, y + 1.8, z, 0.65, 1.9, "trail post", i, sg * (HW + 2.2)); });
+      break;
+    }
+    case "haunted_forest": {
+      // Trippy Haunted Forest: towering indigo deadwood silhouette forest, giant glowing psychedelic mushrooms & floating neon wisps!
+      horizon(28, 160, 420, (x, z, _a, k) => { const h = R0(48, 105); B.put("solid", P.cyl, x, groundY, z, [4.2, h, 4.2], 0x1c0b2e); B.put("solid", P.sph, x, groundY + h, z, [18, 14, 18], k % 2 ? 0x351059 : 0x240a42); B.put("glow", P.sph, x, groundY + h * 0.6, z, 1.6, k % 3 === 0 ? 0x39ff14 : k % 3 === 1 ? 0xff2bd6 : 0x00f0ff); });
+      scatter(46, 9, 58, 5, (x, y, z, _i, k) => {
+        const col = [0x00f0ff, 0xff2bd6, 0xb026ff, 0x39ff14][k % 4];
+        if (k % 2 === 0) {
+          // oversized psychedelic glowing mushroom
+          const h = R0(6, 14), r = R0(3.5, 6.8);
+          B.put("solid", P.cyl, x, y - 2, z, [r * 0.25, h, r * 0.25], 0x381d52);
+          B.put("glow", P.sph, x, y + h - 1, z, [r, r * 0.55, r], col);
+          B.put("add", P.sph, x, y + h - 1, z, [r * 1.4, r * 0.8, r * 1.4], col);
+        } else {
+          // twisted haunted background tree with glowing eyes
+          const h = R0(14, 28);
+          B.put("solid", P.cyl, x, y - 3, z, [1.8, h, 1.8], 0x281040);
+          B.put("solid", P.sph, x, y + h - 2, z, [6.5, 5, 6.5], 0x3d1266);
+          B.put("glow", P.sph, x, y + h * 0.45, z, 0.55, 0x39ff14);
+        }
+      });
+      break;
+    }
   }
 
   B.flush(G, mat);

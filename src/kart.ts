@@ -591,6 +591,7 @@ export interface Kart {
   // item effects: 420 Ultimate, Indica blaze, Sativa surge, Roach scorch
   ult: number; ultMesh: THREE.Group | null; blazed: number; blazeAura: THREE.Mesh | null; steerHist: number[];
   surge: number; scorch: number; scorchMesh: THREE.Mesh | null;
+  jumpY: number; jumpVy: number; jumpPitch: number; jumpCd: number; critterCd: number; treeCd: number;
 }
 
 export function makeKart(h: Hero, idx: number, isPlayer: boolean): Kart {
@@ -602,6 +603,7 @@ export function makeKart(h: Hero, idx: number, isPlayer: boolean): Kart {
     sticky: 0, hazed: 0, blind: 0, swerve: 0, invuln: 0,
     item: null, rolling: 0, useTimer: 0, jointTimer: 0, jointEmit: 0,
     ult: 0, ultMesh: null, blazed: 0, blazeAura: null, steerHist: [], surge: 0, scorch: 0, scorchMesh: null,
+    jumpY: 0, jumpVy: 0, jumpPitch: 0, jumpCd: 0, critterCd: 0, treeCd: 0,
     finished: false, finishTime: 0, laneTarget: 0, laneTimer: 0, place: 1, lastLap: 0,
     pos: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, 1), wheelRot: 0, bumpCd: 0,
   };

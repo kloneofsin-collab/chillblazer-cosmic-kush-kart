@@ -11,6 +11,7 @@ export const ICON: Record<MusicChoice, string> = { auto: "ğŸµ", grandprix: "ğŸ
 export const TRACK_GENRE: Record<string, Genre> = {
   cosmic: "grandprix", haze: "grandprix", skyline: "grandprix", beach: "island", jungle: "island", rainbow: "rainbow", nexus: "rainbow",
   graveyard: "haunted", castle: "haunted", desert: "desert", volcano: "volcano", ice: "snowland",
+  clay: "desert", bog: "island", creek: "grandprix", haunted_forest: "haunted",
 };
 
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);

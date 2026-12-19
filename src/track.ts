@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { TrackDef, Theme } from "./tracks";
 import { buildWorld, type TrackCollider } from "./scenery";
-export type { TrackCollider };
+import { buildRoadJumps, buildCrossers, buildBurrows, buildHollowTrees, buildLivingTrees, updateDirtFeatures, type RoadJump, type RoadCrosser, type RoadBurrow, type LivingTree } from "./dirt";
+export type { TrackCollider, RoadJump, RoadCrosser, RoadBurrow, LivingTree };
 
 export const N = 1400;
 export interface TrackSample { pos: THREE.Vector3; tan: THREE.Vector3; right: THREE.Vector3; up: THREE.Vector3; k: number; theta: number; }
@@ -15,6 +16,10 @@ export class Track {
   group = new THREE.Group();
   itemBoxes: { mesh: THREE.Mesh; s: number; d: number; respawn: number }[] = [];
   boostPads: { s: number; d: number; len: number; halfW: number }[] = [];
+  jumps: RoadJump[] = [];
+  crossers: RoadCrosser[] = [];
+  burrows: RoadBurrow[] = [];
+  livingTrees: LivingTree[] = [];
   animTex: THREE.Texture[] = [];
   floaters: THREE.Object3D[] = [];
   arches: THREE.Mesh[] = [];
@@ -143,6 +148,11 @@ export class Track {
     }
     this.buildGantry(G); this.buildPads(G); this.buildItemBoxes(G);
     if (T.arches) this.buildArches(G);
+    this.jumps = buildRoadJumps(this, G);
+    this.crossers = buildCrossers(this, G);
+    this.burrows = buildBurrows(this, G);
+    buildHollowTrees(this, G);
+    this.livingTrees = buildLivingTrees(this, G);
     this.buildScenery(G, groundY);
     buildWorld(this, G, groundY, this.theme.arches && this.theme.archStyle !== "ring" ? this.arches.map((_, k) => ((k + 0.5) / this.arches.length) * this.length) : []);
   }
@@ -351,6 +361,7 @@ export class Track {
   update(t: number, dt: number) {
     this.skyMat.uniforms.uTime.value = t;
     for (const a of this.anims) a(t);
+    updateDirtFeatures(this, t);
     for (const tx of this.animTex) tx.offset.y -= dt * (tx.userData.speed ?? 1.2);
     for (const f of this.floaters) {
       if (f.userData.spin) { f.rotation.y = t * 0.05; continue; }
@@ -387,6 +398,31 @@ function roadCanvas(T: Theme) {
     const bw = 236 / cols.length; cols.forEach((cl, i) => { g.fillStyle = cl; g.globalAlpha = 0.85; g.fillRect(10 + i * bw, 0, bw, 512); });
     g.globalAlpha = 1; g.fillStyle = "rgba(255,255,255,0.35)"; for (let y = 0; y < 512; y += 64) g.fillRect(0, y, 256, 6);
     g.fillStyle = "#fff"; g.fillRect(0, 0, 8, 512); g.fillRect(248, 0, 8, 512);
+    return c;
+  }
+  if (R.dirt) {
+    // packed dirt / mud / haunted mossy forest dirt with tire ruts & gravel speckles
+    const rutCol = R.dirt === "clay" ? "rgba(85,28,10,0.42)" : R.dirt === "mud" ? "rgba(28,18,10,0.52)" : R.dirt === "haunted" ? "rgba(18,6,28,0.55)" : "rgba(62,38,18,0.42)";
+    const shCol = R.dirt === "clay" ? "rgba(235,140,80,0.28)" : R.dirt === "mud" ? "rgba(65,110,45,0.34)" : R.dirt === "haunted" ? "rgba(160,55,255,0.25)" : "rgba(110,150,65,0.3)";
+    g.fillStyle = shCol; g.fillRect(0, 0, 26, 512); g.fillRect(230, 0, 26, 512);
+    g.fillStyle = rutCol; g.fillRect(48, 0, 44, 512); g.fillRect(164, 0, 44, 512);
+    for (let i = 0; i < 3600; i++) {
+      const bright = Math.random() < 0.5;
+      g.fillStyle = bright ? "rgba(255,220,170,0.16)" : "rgba(20,10,5,0.28)";
+      g.fillRect(Math.random() * 256, Math.random() * 512, 2 + Math.random() * 3, 2 + Math.random() * 4);
+    }
+    if (R.dirt === "haunted") {
+      // glowing mossy roots & psychedelic fungal veins across the dirt road
+      for (let i = 0; i < 14; i++) {
+        g.strokeStyle = i % 2 ? "rgba(57,255,20,0.35)" : "rgba(216,75,255,0.38)";
+        g.lineWidth = 3;
+        g.beginPath(); const y0 = (i / 14) * 512;
+        g.moveTo(0, y0); g.bezierCurveTo(85, y0 + 28, 170, y0 - 28, 256, y0 + 10); g.stroke();
+      }
+    }
+    g.fillStyle = R.stripe; g.globalAlpha = 0.65; g.fillRect(123, 36, 10, 170); g.fillRect(123, 292, 10, 170);
+    g.globalAlpha = 0.85; g.fillStyle = R.edge; g.fillRect(6, 0, 6, 512); g.fillRect(244, 0, 6, 512);
+    g.globalAlpha = 1;
     return c;
   }
   for (let i = 0; i < 2600; i++) { const v = 20 + Math.random() * 40; g.fillStyle = "rgba(" + v + "," + v + "," + (v * 1.2) + ",0.6)"; g.fillRect(Math.random() * 256, Math.random() * 512, 2, 2); }

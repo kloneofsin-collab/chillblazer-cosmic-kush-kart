@@ -111,6 +111,10 @@ export const sfx = {
   surge: () => { noise(0.9, 0.35, 5000); tone(220, 0.8, "sawtooth", 0.2, 1400); tone(330, 0.6, "square", 0.08, 1800, 0.08); },
   roach: () => { noise(0.4, 0.22, 6000); tone(1800, 0.45, "triangle", 0.12, 600); },
   scorch: () => { noise(0.5, 0.3, 1800); tone(240, 0.3, "sawtooth", 0.18, 80); },
+  jump: () => { tone(240, 0.32, "triangle", 0.28, 780); noise(0.22, 0.16, 3200); },
+  land: () => { tone(130, 0.18, "sine", 0.32, 48); noise(0.16, 0.22, 650); },
+  critter: () => { tone(620, 0.12, "square", 0.22, 240); tone(380, 0.18, "triangle", 0.22, 160, 0.08); noise(0.15, 0.18, 1200); },
+  treeWhack: () => { noise(0.45, 0.45, 520); tone(150, 0.38, "sawtooth", 0.32, 42); tone(92, 0.42, "triangle", 0.26, 38, 0.04); },
   lose: () => { [523, 466, 415, 349].forEach((f, i) => tone(f, 0.3, "triangle", 0.25, undefined, i * 0.2)); },
 };
 
