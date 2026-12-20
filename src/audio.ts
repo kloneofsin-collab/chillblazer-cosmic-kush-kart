@@ -115,6 +115,8 @@ export const sfx = {
   land: () => { tone(130, 0.18, "sine", 0.32, 48); noise(0.16, 0.22, 650); },
   critter: () => { tone(620, 0.12, "square", 0.22, 240); tone(380, 0.18, "triangle", 0.22, 160, 0.08); noise(0.15, 0.18, 1200); },
   treeWhack: () => { noise(0.45, 0.45, 520); tone(150, 0.38, "sawtooth", 0.32, 42); tone(92, 0.42, "triangle", 0.26, 38, 0.04); },
+  pop: () => { noise(0.09, 0.55, 2600); tone(920, 0.08, "sine", 0.34, 180); tone(460, 0.11, "triangle", 0.24, 90, 0.02); },
+  elim: () => { noise(0.38, 0.45, 700); tone(320, 0.22, "sawtooth", 0.28, 70); tone(190, 0.35, "triangle", 0.26, 48, 0.12); },
   lose: () => { [523, 466, 415, 349].forEach((f, i) => tone(f, 0.3, "triangle", 0.25, undefined, i * 0.2)); },
 };
 
