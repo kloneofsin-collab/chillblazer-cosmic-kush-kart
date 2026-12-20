@@ -5,7 +5,7 @@ export interface Theme {
   dustColor?: number;
   curbs: number[]; curbPulse: "none" | "gold" | "rainbow";
   rails: [number, number]; railGrad: [string, string, string];
-  ground: { kind: "checker" | "grid" | "jungle" | "blobs" | "none"; colors: string[]; hues?: number[] };
+  ground: { kind: "checker" | "grid" | "city" | "jungle" | "blobs" | "none"; colors: string[]; hues?: number[] };
   groundSpeed?: number;
   scenery: { palms: number; shrooms: number; pillars: number; leaves: number; ferns: number; crystals: number; dabs: number; towers?: number; orbs?: number; cacti?: number; density: number };
   shroomScale: number; palmCols: number[]; capCols: number[]; pillarCols: number[];
@@ -58,13 +58,13 @@ export const TRACKS: TrackDef[] = [
     pads: [[0.03, 0], [0.12, -6], [0.12, 6], [0.3, 0], [0.42, -5], [0.52, 5], [0.62, 0], [0.75, -6], [0.86, 6], [0.95, 0]],
     items: [0.09, 0.36, 0.57, 0.8],
     theme: {
-      sky: { bot: 0x14002b, hor: 0xff2bd6, top: 0x0a0033, n1: 0x8a2bff, n2: 0x00f0ff, n3: 0xff4fe0, sun1: 0xff1a8c, sun2: 0xffb300, sunOn: 1, nebBelow: 0, stars: 0.996, sunDir: [0, 0.08, -1] },
-      fog: 0x3a0a5e, fogDensity: 0.0019, hemi: [0xd070ff, 0x0030aa], exposure: 1.2,
-      road: { base: "#140c22", grid: "rgba(255,43,214,0.22)", stripe: "#00f0ff", edge: "#ff2bd6" },
-      curbs: [0xff2bd6, 0x8a2bff, 0x00f0ff], curbPulse: "none", rails: [0xff2bd6, 0x00f0ff],
-      railGrad: ["rgba(0,240,255,0.95)", "rgba(138,43,255,0.3)", "rgba(255,43,214,0.85)"],
-      ground: { kind: "grid", colors: ["#12002a", "#ff2bd6", "#00f0ff"] },
-      scenery: { palms: 60, shrooms: 6, pillars: 22, leaves: 12, ferns: 0, crystals: 0, dabs: 0, density: 8 },
+      sky: { bot: 0x09071c, hor: 0x432371, top: 0x050414, n1: 0x7b4dff, n2: 0x00d9ff, n3: 0xff9f59, sun1: 0xff6e4a, sun2: 0xffe08a, sunOn: 1, nebBelow: 0, stars: 0.992, sunDir: [0.15, 0.14, -1] },
+      fog: 0x161030, fogDensity: 0.00135, hemi: [0xb7a6ff, 0x18254d], exposure: 1.18,
+      road: { base: "#140c22", grid: "rgba(0,217,255,0.18)", stripe: "#00f0ff", edge: "#c04bff" },
+      curbs: [0xc04bff, 0x5c3aff, 0x00f0ff], curbPulse: "none", rails: [0xc04bff, 0x00f0ff],
+      railGrad: ["rgba(0,240,255,0.92)", "rgba(123,77,255,0.32)", "rgba(192,75,255,0.82)"],
+      ground: { kind: "city", colors: ["#0b0a1a", "#17142e", "#00d4ff", "#ffb347"] }, groundSpeed: 0,
+      scenery: { palms: 14, shrooms: 0, pillars: 0, leaves: 10, ferns: 0, crystals: 0, dabs: 0, density: 8 },
       shroomScale: 1, palmCols: [0xff2bd6, 0x00f0ff, 0x8a2bff, 0xff9cf2], capCols: [0xff2bd6, 0x8a2bff, 0x00f0ff], pillarCols: [0xff2bd6, 0x00f0ff, 0x8a2bff, 0xffffff],
       arches: true, supports: true,
     },

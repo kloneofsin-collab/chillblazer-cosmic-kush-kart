@@ -460,6 +460,31 @@ function terrainCanvas(T: Theme) {
     g.lineWidth = 2; g.strokeStyle = cols[2]; g.shadowColor = cols[2]; g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 256); g.moveTo(0, 128); g.lineTo(256, 128); g.stroke();
     return c;
   }
+  if (T.ground.kind === "city") {
+    // Rich twilight futuristic city plaza, illuminated avenues, terraced blocks & glowing canal strip
+    g.fillStyle = cols[0]; g.fillRect(0, 0, 256, 256);
+    // City plaza blocks
+    g.fillStyle = cols[1];
+    for (const [bx, by, bw, bh] of [[14, 14, 96, 96], [146, 14, 96, 96], [14, 146, 96, 96], [146, 146, 96, 96]]) {
+      g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = "rgba(140,120,255,0.28)"; g.lineWidth = 1.5; g.strokeRect(bx + 6, by + 6, bw - 12, bh - 12);
+      // Plaza courtyard light dots
+      g.fillStyle = "rgba(255,180,80,0.42)";
+      for (let px = bx + 16; px < bx + bw - 10; px += 22) for (let py = by + 16; py < by + bh - 10; py += 22) g.fillRect(px, py, 4, 4);
+      g.fillStyle = cols[1];
+    }
+    // Illuminated river-canal strip along horizontal avenue
+    g.fillStyle = "rgba(10,36,78,0.88)"; g.fillRect(0, 114, 256, 28);
+    g.fillStyle = "rgba(0,212,255,0.26)"; g.fillRect(0, 124, 256, 8);
+    // Glowing boulevard median lanes
+    g.strokeStyle = cols[2]; g.lineWidth = 2; g.globalAlpha = 0.65;
+    g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 256); g.moveTo(0, 114); g.lineTo(256, 114); g.moveTo(0, 142); g.lineTo(256, 142); g.stroke();
+    // Warm avenue streetlight ticks
+    g.fillStyle = cols[3]; g.globalAlpha = 0.75;
+    for (let k = 12; k < 256; k += 32) { g.fillRect(118, k, 3, 6); g.fillRect(135, k, 3, 6); g.fillRect(k, 108, 6, 3); g.fillRect(k, 145, 6, 3); }
+    g.globalAlpha = 1;
+    return c;
+  }
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = cols[(x + y * 2) % cols.length]; g.fillRect(x * 64, y * 64, 64, 64); }
   g.globalCompositeOperation = "lighter";
   const jungle = T.ground.kind === "jungle" || T.ground.kind === "blobs"; const hues = T.ground.hues ?? [140, 50];

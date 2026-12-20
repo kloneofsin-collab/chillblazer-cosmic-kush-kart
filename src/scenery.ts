@@ -213,28 +213,213 @@ export function buildWorld(tr: Track, G: THREE.Group, groundY: number, archS: nu
       break;
     }
     case "haze": {
-      horizon(70, 60, 300, (x, z, _a, k) => { const w = R0(14, 30), h = R0(70, 240); B.put("win", P.box, x, gy, z, [w, h, w * R0(0.7, 1.3)], [0xd090ff, 0xff9cf2, 0x9ff4ff][k % 3], R0(0, 3), 0, 0, [w / 14, h / 40, 0, 0]); B.put("glow", P.cone4, x, gy + h, z, [w * 0.3, R0(10, 30), w * 0.3], [0xff2bd6, 0x00f0ff, 0x8a2bff][k % 3], 0.78); });
-      for (const i of straights(3)) { // suspension bridge over the straight
-        const p = tr.pos[i], rt = tr.right[i], tn = tr.tan[i]; const ry = Math.atan2(tn.x, tn.z); const off = HW + 2.6;
-        for (const sg of [-1, 1]) { const x = p.x + rt.x * sg * off, z = p.z + rt.z * sg * off;
-          B.put("shiny", P.cylT, x, Math.min(gy, p.y), z, [1.4, p.y - Math.min(gy, p.y) + 46, 1.4], 0x3a2a5a); B.put("glow", P.box, x, p.y + 30, z, [3.2, 0.8, 3.2], 0xff2bd6, ry); B.put("glow", P.box, x, p.y + 44, z, [3.2, 0.8, 3.2], 0x00f0ff, ry);
-          B.put("glow", P.box, x - rt.x * sg * 1.45, p.y + 2, z - rt.z * sg * 1.45, [0.25, 42, 0.25], 0xff9cf2, ry);
-          solid(x, p.y + 23, z, 1.4, 23, "bridge pylon", i, sg * off);
-          for (const dir of [-1, 1]) for (let c = 1; c <= 5; c++) { const j = (i + dir * Math.round((c * 9) / ds) + n) % n; const q = tr.pos[j], qr = tr.right[j]; B.beam("glow", P.cylC, new THREE.Vector3(x, p.y + 44, z), new THREE.Vector3(q.x + qr.x * sg * (HW + 2.3), q.y + 1.8, q.z + qr.z * sg * (HW + 2.3)), 0.12, c % 2 ? 0x00f0ff : 0xff2bd6); }
+      // === PURPLE HAZE SPEEDWAY: Twilight Futuristic City Speedway Overhaul ===
+      // Soft atmospheric twilight moon, orbital skyline halo & distant nebula clouds
+      crescent(-0.35, R + 680, midY + 260, 58, 0xffe9b5, T.sky.top);
+      horizon(18, 260, 420, (x, z, _a, k) => {
+        const py = midY + R0(65, 165);
+        B.put("skyAdd", P.sph, x, py, z, [R0(55, 110), R0(12, 24), R0(40, 80)], [0x7b4dff, 0x00c8ff, 0xff8a4c][k % 3]);
+      });
+
+      // Helper for varied architectural stepped skyscrapers with glowing window bands, crowns & spires
+      const steppedTower = (x: number, baseY: number, z: number, w: number, h: number, k: number, addRoofHolo = false) => {
+        const ry = R0(0, Math.PI * 2);
+        const bodyCol = [0x9088e8, 0x6fd8ff, 0xc996ff, 0xffb38a][k % 4];
+        const trimCol = [0x00f0ff, 0xc04bff, 0xffb347, 0x39ff14][k % 4];
+        const h1 = h * 0.56, h2 = h * 0.28, h3 = h * 0.16;
+        B.put("win", P.box, x, baseY, z, [w, h1, w * 0.9], bodyCol, ry, 0, 0, [w / 12, h1 / 32, 0, 0]);
+        B.put("glow", P.box, x, baseY + h1, z, [w * 1.04, 1.1, w * 0.94], trimCol, ry);
+        B.put("win", P.box, x, baseY + h1 + 1.1, z, [w * 0.72, h2, w * 0.68], bodyCol, ry, 0, 0, [w / 15, h2 / 30, 0, 0]);
+        B.put("glow", P.box, x, baseY + h1 + h2 + 1.1, z, [w * 0.76, 0.9, w * 0.72], trimCol, ry);
+        B.put("shiny", P.box, x, baseY + h1 + h2 + 2.0, z, [w * 0.44, h3, w * 0.44], 0x221d42, ry);
+        // Rooftop spire / antenna + beacon
+        const topY = baseY + h + 2.0;
+        const spireH = R0(12, 34);
+        B.put("shiny", P.cylT, x, topY, z, [w * 0.08, spireH, w * 0.08], 0x6870a8);
+        B.put("glow", P.sph, x, topY + spireH, z, 1.4, trimCol);
+        B.put("add", P.sph, x, topY + spireH, z, 3.6, trimCol);
+        if (addRoofHolo) {
+          B.put("glow", P.tor, x, topY + 7, z, [w * 0.55, w * 0.55, 0.7], trimCol, ry, Math.PI / 2);
+          B.put("bill", P.plane, x, topY + 11, z, [w * 0.9, w * 0.45, 1], 0xffffff, ry, 0, 0, billUV(k));
         }
-        const top = new THREE.Vector3(p.x - rt.x * off, p.y + 44, p.z - rt.z * off), top2 = new THREE.Vector3(p.x + rt.x * off, p.y + 44, p.z + rt.z * off); B.beam("shiny", P.cylC, top, top2, 0.9, 0x3a2a5a); B.beam("glow", P.cylC, top.setY(p.y + 30), top2.setY(p.y + 30), 0.6, 0xff2bd6);
+      };
+
+      // Dense horizon skyline ring (92 architectural stepped skyscrapers)
+      horizon(92, 65, 320, (x, z, _a, k) => {
+        steppedTower(x, gy, z, R0(15, 34), R0(75, 250), k, k % 5 === 0);
+      });
+
+      // Mid-ground architectural skyscrapers with neon skybridges connecting nearby towers
+      const midTowers: { x: number; z: number; h: number }[] = [];
+      scatter(38, 22, 110, 14, (x, y, z, _i, k) => {
+        const w = R0(11, 20), h = R0(44, 115);
+        steppedTower(x, y, z, w, h, k, k % 3 === 0);
+        midTowers.push({ x, z, h });
+      });
+      for (let a = 0; a < midTowers.length; a++) {
+        for (let b = a + 1; b < midTowers.length; b++) {
+          const dx = midTowers[a].x - midTowers[b].x, dz = midTowers[a].z - midTowers[b].z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 28 && dist < 85) {
+            const mx = (midTowers[a].x + midTowers[b].x) * 0.5, mz = (midTowers[a].z + midTowers[b].z) * 0.5;
+            if (distTrack(mx, mz) > HW + 14) {
+              const by = gy + Math.min(midTowers[a].h, midTowers[b].h) * 0.55;
+              const p1 = new THREE.Vector3(midTowers[a].x, by, midTowers[a].z);
+              const p2 = new THREE.Vector3(midTowers[b].x, by, midTowers[b].z);
+              B.beam("shiny", P.cylC, p1, p2, 1.3, 0x26224a);
+              B.beam("glow", P.cylC, p1.clone().setY(by + 1.4), p2.clone().setY(by + 1.4), 0.35, (a + b) % 2 ? 0x00f0ff : 0xffb347);
+              break;
+            }
+          }
+        }
       }
-      // elevated monorail loop with glowing rail
+
+      // Scenic city-park plazas & glowing cyber-trees below & beside the speedway
+      scatter(46, 8, 68, 6, (x, y, z, _i, k) => {
+        const col = [0x00f0ff, 0x39ff9e, 0xc04bff, 0xffb347][k % 4];
+        B.put("solid", P.cyl6, x, y, z, [5.5, 0.9, 5.5], 0x1e1a3a);
+        B.put("glow", P.tor, x, y + 0.95, z, [5.2, 5.2, 0.25], col, 0, Math.PI / 2);
+        // Cyber-tree cluster on plaza
+        for (let t = 0; t < 2; t++) {
+          const ox = x + (t ? 1.8 : -1.6), oz = z + (t ? -1.4 : 1.5);
+          const th = R0(7, 13);
+          B.put("shiny", P.cylT, ox, y + 0.9, oz, [0.45, th, 0.45], 0x2b2548);
+          B.put("glow", P.cone6, ox, y + th * 0.65, oz, [3.0, 5.2, 3.0], col, R0(0, 3));
+          B.put("solid", P.cone6, ox, y + th * 0.85, oz, [2.1, 3.8, 2.1], 0x1c3a5e, R0(0, 3));
+        }
+      });
+
+      // Dramatic suspension bridges + overhead race LED gantries
+      for (const i of straights(3)) {
+        const p = tr.pos[i], rt = tr.right[i], tn = tr.tan[i]; const ry = Math.atan2(tn.x, tn.z); const off = HW + 2.6;
+        for (const sg of [-1, 1]) {
+          const x = p.x + rt.x * sg * off, z = p.z + rt.z * sg * off;
+          B.put("shiny", P.cylT, x, Math.min(gy, p.y), z, [1.4, p.y - Math.min(gy, p.y) + 46, 1.4], 0x2f2856);
+          B.put("glow", P.box, x, p.y + 30, z, [3.2, 0.8, 3.2], 0xc04bff, ry);
+          B.put("glow", P.box, x, p.y + 44, z, [3.2, 0.8, 3.2], 0x00f0ff, ry);
+          B.put("glow", P.box, x - rt.x * sg * 1.45, p.y + 2, z - rt.z * sg * 1.45, [0.25, 42, 0.25], 0x80e8ff, ry);
+          solid(x, p.y + 23, z, 1.4, 23, "bridge pylon", i, sg * off);
+          for (const dir of [-1, 1]) for (let c = 1; c <= 5; c++) {
+            const j = (i + dir * Math.round((c * 9) / ds) + n) % n; const q = tr.pos[j], qr = tr.right[j];
+            B.beam("glow", P.cylC, new THREE.Vector3(x, p.y + 44, z), new THREE.Vector3(q.x + qr.x * sg * (HW + 2.3), q.y + 1.8, q.z + qr.z * sg * (HW + 2.3)), 0.12, c % 2 ? 0x00f0ff : 0xffb347);
+          }
+        }
+        const top = new THREE.Vector3(p.x - rt.x * off, p.y + 44, p.z - rt.z * off), top2 = new THREE.Vector3(p.x + rt.x * off, p.y + 44, p.z + rt.z * off);
+        B.beam("shiny", P.cylC, top, top2, 0.9, 0x2f2856);
+        B.beam("glow", P.cylC, top.setY(p.y + 30), top2.setY(p.y + 30), 0.6, 0xc04bff);
+      }
+
+      // Additional overhead race LED gantries with billboards
+      for (const i of spacedIdx(4)) {
+        const p = tr.pos[i], rt = tr.right[i], tn = tr.tan[i]; const ry = Math.atan2(tn.x, tn.z); const off = HW + 2.5;
+        for (const sg of [-1, 1]) {
+          const x = p.x + rt.x * sg * off, z = p.z + rt.z * sg * off;
+          B.put("shiny", P.box, x, Math.min(gy, p.y), z, [1.3, p.y - Math.min(gy, p.y) + 15, 1.3], 0x282348, ry);
+          solid(x, p.y + 7.5, z, 1.0, 7.5, "race gantry", i, sg * off);
+        }
+        B.put("solid", P.box, p.x, p.y + 13.5, p.z, [off * 2 + 1.5, 2.2, 1.6], 0x16122e, ry + Math.PI / 2);
+        B.put("glow", P.box, p.x, p.y + 13.2, p.z, [off * 2 + 1.7, 0.4, 1.8], 0x00f0ff, ry + Math.PI / 2);
+        B.put("glow", P.box, p.x, p.y + 15.6, p.z, [off * 2 + 1.7, 0.4, 1.8], 0xffb347, ry + Math.PI / 2);
+      }
+
+      // Multi-tier covered spectator grandstands at start + additional mid-track VIP stands with scoreboards
+      grandstands([0x00f0ff, 0xffb347, 0xc04bff, 0x39ff14, 0xffffff], 0x00f0ff);
+      for (const i of straights(4)) {
+        const p = tr.pos[i], rt = tr.right[i], ry = Math.atan2(tr.tan[i].x, tr.tan[i].z);
+        for (const sg of [-1, 1]) {
+          const base = HW + 5.5;
+          const cxS = p.x + rt.x * sg * (base + 8), czS = p.z + rt.z * sg * (base + 8);
+          if (distTrack(cxS, czS, i, 55) < HW + 12) continue;
+          const fy = Math.min(p.y, gy + 0.1);
+          for (let t = 0; t < 5; t++) {
+            const off = base + t * 2.5;
+            const h = (p.y - fy) + 1.5 + t * 1.8;
+            const x = p.x + rt.x * sg * off, z = p.z + rt.z * sg * off;
+            B.put("solid", P.box, x, fy, z, [2.5, h, 20], 0x20183c, ry);
+            for (let c = -8; c <= 8; c += 2) B.put("glow", P.box, x + Math.sin(ry) * c, fy + h, z + Math.cos(ry) * c, [0.75, 0.9, 0.65], [0x00f0ff, 0xffb347, 0xc04bff, 0x39ff14][(t * 5 + c + 40) % 4], ry);
+          }
+          // Covered grandstand canopy + glowing scoreboard
+          const rx = p.x + rt.x * sg * (base + 6.5), rz = p.z + rt.z * sg * (base + 6.5);
+          B.put("shiny", P.box, rx, p.y + 14.5, rz, [15, 0.7, 21], 0x2a2450, ry);
+          B.put("glow", P.box, rx, p.y + 14.2, rz, [15.4, 0.35, 21.4], 0x00f0ff, ry);
+          B.put("bill", P.plane, p.x + rt.x * sg * (base + 13), p.y + 18.5, p.z + rt.z * sg * (base + 13), [14, 5.5, 1], 0xffffff, ry + (sg > 0 ? -Math.PI / 2 : Math.PI / 2), 0, 0, billUV(i));
+        }
+      }
+
+      // Elevated monorail viaduct loop + animated passing neon monorail trains!
       const mOff = -(HW + 30); let prev: THREE.Vector3 | null = null; let seg = 0;
-      for (let i = 0; i <= n; i += 14) { const j = i % n; const p = tr.pos[j], rt = tr.right[j]; const v = new THREE.Vector3(p.x + rt.x * mOff, p.y + 20, p.z + rt.z * mOff);
+      const railPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= n; i += 14) {
+        const j = i % n; const p = tr.pos[j], rt = tr.right[j]; const v = new THREE.Vector3(p.x + rt.x * mOff, p.y + 20, p.z + rt.z * mOff);
         if (distTrack(v.x, v.z) < HW + 18) { prev = null; continue; }
-        if (prev && prev.distanceTo(v) < 40) { B.beam("shiny", P.cylC, prev, v, 1.1, 0x2a2440); B.beam("glow", P.cylC, prev.clone().setY(prev.y + 1.2), v.clone().setY(v.y + 1.2), 0.3, 0x00f0ff); if (seg++ % 3 === 0) B.put("shiny", P.cyl, v.x, gy, v.z, [0.9, v.y - gy, 0.9], 0x2a2440); }
-        prev = v; }
-      animated(b => { b.put("add", P.tor, 0, 0, 0, [140, 140, 6], 0xff2bd6, 0, Math.PI / 2); b.put("add", P.tor, 0, 14, 0, [110, 110, 5], 0x00f0ff, 0, Math.PI / 2); b.put("add", P.tor, 0, 26, 0, [80, 80, 4], 0x8a2bff, 0, Math.PI / 2); },
-        (g, t) => { g.rotation.y = t * 0.15; g.position.y = midY + 70 + Math.sin(t * 0.6) * 6; }, [cx, midY + 70, cz]);
-      grandstands([0xff2bd6, 0x00f0ff, 0x8a2bff, 0xffffff], 0x00f0ff);
-      billboards(8, 16);
-      roadside(40, (x, y, z, i, sg, ry, k) => { const c = k % 2 ? 0xff2bd6 : 0x00f0ff; B.put("solid", P.box, x, y, z, [1.2, 0.6, 1.2], 0x1a1030, ry); B.put("glow", P.box, x, y + 0.6, z, [0.5, 6, 0.5], c, ry); B.put("add", P.box, x, y + 0.6, z, [1.1, 6.2, 1.1], c, ry); solid(x, y + 3.3, z, 0.75, 3.3, "neon pylon", i, sg * (HW + 2)); });
+        railPts.push(v);
+        if (prev && prev.distanceTo(v) < 40) {
+          B.beam("shiny", P.cylC, prev, v, 1.1, 0x2a2448);
+          B.beam("glow", P.cylC, prev.clone().setY(prev.y + 1.2), v.clone().setY(v.y + 1.2), 0.3, 0x00f0ff);
+          if (seg++ % 3 === 0) B.put("shiny", P.cyl, v.x, gy, v.z, [0.9, v.y - gy, 0.9], 0x2a2448);
+        }
+        prev = v;
+      }
+      if (railPts.length > 8) {
+        for (let trIdx = 0; trIdx < 2; trIdx++) {
+          animated(b => {
+            for (let car = -2; car <= 2; car++) {
+              b.put("shiny", P.boxC, 0, 2.2, car * 7.2, [2.6, 2.4, 6.4], 0x1e2246);
+              b.put("glow", P.boxC, 0, 2.5, car * 7.2, [2.75, 0.55, 5.8], trIdx === 0 ? 0x00f0ff : 0xffb347);
+            }
+          }, (g, t) => {
+            const f = ((t * 0.045 + trIdx * 0.5) % 1) * railPts.length;
+            const i0 = Math.floor(f) % railPts.length, i1 = (i0 + 1) % railPts.length, al = f - Math.floor(f);
+            const p0 = railPts[i0], p1 = railPts[i1];
+            g.position.set(p0.x + (p1.x - p0.x) * al, p0.y + (p1.y - p0.y) * al, p0.z + (p1.z - p0.z) * al);
+            g.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+          });
+        }
+      }
+
+      // Floating dirigibles / blimps with glowing hulls & searchlight cones cruising overhead
+      for (let bl = 0; bl < 3; bl++) {
+        const orbitR = R * 0.55 + bl * 55, bh = midY + 72 + bl * 18, spd = (bl % 2 ? 1 : -1) * (0.04 + bl * 0.012);
+        const col = [0x00f0ff, 0xffb347, 0xc04bff][bl];
+        animated(b => {
+          b.put("shiny", P.sph, 0, 0, 0, [8, 7.5, 22], 0x26214a);
+          b.put("glow", P.tor, 0, 0, 0, [8.3, 8.3, 0.6], col, 0, 0);
+          b.put("glow", P.boxC, 0, -7.8, 0, [3.2, 2.2, 8], col);
+          b.put("shiny", P.boxC, 0, 3.5, -18, [0.5, 6, 6], 0x3b336b);
+          b.put("shiny", P.boxC, 0, 0, -18, [10, 0.5, 6], 0x3b336b);
+          // Volumetric searchlight cone sweeping below
+          b.put("add", P.cone6, 0, -48, 4, [14, 42, 14], col);
+        }, (g, t) => {
+          const a = t * spd + bl * 2.1;
+          g.position.set(cx + Math.cos(a) * orbitR, bh + Math.sin(t * 0.7 + bl) * 4, cz + Math.sin(a) * orbitR);
+          g.rotation.y = -a + (spd > 0 ? 0 : Math.PI);
+        });
+      }
+
+      // Animated distant hover-traffic light streams weaving around the city skyline
+      animated(b => {
+        for (let k = 0; k < 64; k++) {
+          const a = (k / 64) * Math.PI * 2, r = R + R0(25, 130), h = midY + R0(14, 58);
+          const col = k % 3 === 0 ? 0x00f0ff : k % 3 === 1 ? 0xffb347 : 0xff5ca8;
+          b.put("glow", P.boxC, Math.cos(a) * r, h, Math.sin(a) * r, [1.4, 0.5, 5.2], col, -a);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.08; }, [cx, 0, cz]);
+
+      // Floating holographic sky rings above city center (subtle, crisp, not blinding)
+      animated(b => {
+        b.put("add", P.tor, 0, 0, 0, [115, 115, 3.2], 0x00f0ff, 0, Math.PI / 2);
+        b.put("add", P.tor, 0, 14, 0, [85, 85, 2.5], 0xc04bff, 0, Math.PI / 2);
+      }, (g, t) => { g.rotation.y = t * 0.14; g.position.y = midY + 95 + Math.sin(t * 0.6) * 5; }, [cx, midY + 95, cz]);
+
+      billboards(12, 16);
+      roadside(38, (x, y, z, i, sg, ry, k) => {
+        const c = [0x00f0ff, 0xc04bff, 0xffb347][k % 3];
+        B.put("solid", P.box, x, y, z, [1.2, 0.6, 1.2], 0x1a1536, ry);
+        B.put("shiny", P.cyl, x, y + 0.6, z, [0.22, 6.2, 0.22], 0x3b3564);
+        B.put("glow", P.sph, x, y + 6.9, z, 0.65, c);
+        B.put("add", P.sph, x, y + 6.9, z, 1.5, c);
+        solid(x, y + 3.3, z, 0.75, 3.3, "neon lamp", i, sg * (HW + 2));
+      });
       break;
     }
     case "jungle": {
@@ -439,6 +624,428 @@ export function buildWorld(tr: Track, G: THREE.Group, groundY: number, archS: nu
           B.put("glow", P.sph, x, y + h * 0.45, z, 0.55, 0x39ff14);
         }
       });
+      break;
+    }
+  }
+
+  // ================= 3-layer background enrichment pass across all 16 tracks =================
+  switch (id) {
+    case "cosmic": {
+      // Space-dome pavilions, glowing cosmic trees, tethered blimps & animated orbital shuttles
+      scatter(18, 12, 68, 9, (x, y, z, _i, k) => {
+        const col = [0x00f0ff, 0xff2bd6, 0x39ff14][k % 3];
+        B.put("solid", P.cyl6, x, y, z, [6.5, 1.6, 6.5], 0x241840);
+        B.put("add", P.dome, x, y + 1.6, z, [5.8, 5.2, 5.8], col);
+        B.put("glow", P.tor, x, y + 1.7, z, [6.2, 6.2, 0.35], col, 0, Math.PI / 2);
+      });
+      scatter(34, 8, 62, 5, (x, y, z, _i, k) => {
+        const col = [0x39ff14, 0x00f0ff, 0xc04bff][k % 3], h = R0(9, 17);
+        B.put("solid", P.cylT, x, y, z, [0.55, h, 0.55], 0x2a1b44);
+        B.put("glow", P.sph, x, y + h, z, [3.6, 2.5, 3.6], col);
+        B.put("add", P.sph, x, y + h, z, [5.0, 3.4, 5.0], col);
+      });
+      for (let s = 0; s < 3; s++) {
+        const rad = R * 0.65 + s * 45, sh = midY + 48 + s * 18, col = [0x00f0ff, 0xff2bd6, 0x39ff14][s];
+        animated(b => {
+          b.put("shiny", P.cone6, 0, 0, 4, [2.8, 9, 2.8], 0x8090c0, 0, Math.PI / 2);
+          b.put("solid", P.boxC, 0, 0, -2, [8.5, 0.4, 3.2], 0x3a2a60);
+          b.put("glow", P.sph, 0, 0, -4.5, 1.4, col);
+        }, (g, t) => { const a = t * (0.09 + s * 0.025) + s * 2.1; g.position.set(cx + Math.cos(a) * rad, sh + Math.sin(t + s) * 4, cz + Math.sin(a) * rad); g.rotation.y = -a; });
+      }
+      break;
+    }
+    case "jungle": {
+      // Extra towering kapok silhouettes, mossy stepped temple ruins, glowing tropical flowers & soaring birds/fireflies
+      horizon(28, 70, 240, (x, z, _a, k) => {
+        const h = R0(55, 105);
+        B.put("solid", P.cylT, x, gy, z, [4.2, h, 4.2], 0x2b1d12);
+        B.put("solid", P.sph, x, gy + h, z, [22, 11, 22], k % 2 ? 0x0f5a26 : 0x186e30);
+      });
+      scatter(36, 6, 52, 4, (x, y, z, _i, k) => {
+        const col = [0xff2bd6, 0xffd21a, 0x00ffd0, 0x39ff14][k % 4];
+        B.put("solid", P.cyl, x, y, z, [0.35, 3.5, 0.35], 0x126628);
+        B.put("glow", P.cone6, x, y + 3.4, z, [2.6, 1.5, 2.6], col, R0(0, 3), Math.PI);
+      });
+      animated(b => {
+        for (let k = 0; k < 48; k++) {
+          const a = (k / 48) * Math.PI * 2, r = R0(40, R + 70), h = midY + R0(18, 52);
+          b.put("glow", P.sph, Math.cos(a) * r, h, Math.sin(a) * r, 0.75, k % 2 ? 0x39ff14 : 0xffd21a);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.05; g.position.y = Math.sin(t * 0.8) * 3; }, [cx, 0, cz]);
+      break;
+    }
+    case "rainbow": {
+      // Extra floating crystal islands, rainbow comet rings, nebula puffs, prism towers & cruising star-ships
+      scatter(26, 14, 78, 9, (x, y, z, _i, k) => {
+        const col = [0xff2bd6, 0x00f0ff, 0xffe600, 0x39ff14, 0x9b4dff][k % 5];
+        const py = y + R0(-6, 18);
+        floatRock(B, x, py, z, R0(5, 10), 0x322058);
+        crystal(B, "glow", x, py, z, R0(2.2, 4.2), col, 4);
+      });
+      horizon(14, 100, 260, (x, z, _a, k) => {
+        const col = [0xff2bd6, 0x00f0ff, 0xffe600, 0x39ff14][k % 4];
+        B.put("skyAdd", P.tor, x, midY + R0(25, 95), z, [R0(24, 48), R0(24, 48), 2.8], col, R0(0, 3), R0(0, 2));
+      });
+      for (let s = 0; s < 3; s++) {
+        const rad = R * 0.75 + s * 40, sh = midY + 42 + s * 16, col = [0x00f0ff, 0xff2bd6, 0xffe600][s];
+        animated(b => {
+          b.put("shiny", P.cone6, 0, 0, 5, [3.2, 11, 3.2], 0xffffff, 0, Math.PI / 2);
+          b.put("glow", P.boxC, 0, 0, -1, [10, 0.5, 3], col);
+        }, (g, t) => { const a = -t * (0.08 + s * 0.02) + s * 2.2; g.position.set(cx + Math.cos(a) * rad, sh + Math.cos(t + s) * 5, cz + Math.sin(a) * rad); g.rotation.y = -a + Math.PI; });
+      }
+      break;
+    }
+    case "beach": {
+      // Beach boardwalks, surf shacks, colorful umbrellas & cabanas, rock sea-stacks, horizon Ferris wheel, sailboats & seagulls
+      scatter(28, 7, 52, 5, (x, y, z, _i, k) => {
+        const col = [0xff4f88, 0x00e5ff, 0xffd21a, 0x39ff88][k % 4];
+        B.put("solid", P.cyl, x, y, z, [0.18, 4.4, 0.18], 0xe8d8b8);
+        B.put("glow", P.cone6, x, y + 3.8, z, [3.4, 1.5, 3.4], col, R0(0, 3));
+        B.put("solid", P.box, x + 1.8, y, z, [2.4, 0.45, 1.2], 0xf0e0c0, R0(0, 3));
+      });
+      scatter(14, 12, 66, 8, (x, y, z, _i, k) => {
+        // Surf shack / tiki cabana on wooden deck
+        const ry = R0(0, 3), col = [0xff6b35, 0x00d9ff, 0xffd21a][k % 3];
+        B.put("solid", P.box, x, y, z, [8, 0.8, 6.5], 0x8a5a32, ry);
+        B.put("solid", P.box, x, y + 0.8, z, [6.2, 4.2, 5], 0xd8a870, ry);
+        B.put("solid", P.cone4, x, y + 5.0, z, [5.8, 3.2, 5.8], 0xc99a4a, ry + Math.PI / 4);
+        B.put("glow", P.box, x, y + 2.6, z, [6.4, 1.1, 2.2], col, ry);
+      });
+      // Horizon pier & Ferris wheel silhouette
+      const fa = 0.65, fx = cx + Math.cos(fa) * (R + 145), fz = cz + Math.sin(fa) * (R + 145), fry = Math.atan2(cx - fx, cz - fz);
+      B.put("solid", P.box, fx, gy, fz, [14, 5, 65], 0x6b4a2b, fry);
+      B.put("shiny", P.cyl, fx, gy + 5, fz, [1.5, 44, 1.5], 0x4a3860);
+      B.put("glow", P.tor, fx, gy + 48, fz, [30, 30, 1.1], 0xff9f43, fry, 0);
+      B.put("glow", P.tor, fx, gy + 48, fz, [22, 22, 0.7], 0x00f0ff, fry, 0);
+      // Animated ocean sailboats & soaring seagulls
+      animated(b => {
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2, r = R + R0(45, 130);
+          const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+          b.put("solid", P.box, bx, gy + 0.4, bz, [3.2, 1.8, 9.5], 0xffffff, -a);
+          b.put("glow", P.cone4, bx, gy + 2.2, bz, [3.5, 10, 0.8], k % 2 ? 0xff6b8b : 0xffe66d, -a);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.018; }, [cx, 0, cz]);
+      animated(b => {
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * Math.PI * 2, r = R0(50, R + 80), h = midY + R0(26, 62);
+          b.put("solid", P.boxC, Math.cos(a) * r, h, Math.sin(a) * r, [3.4, 0.35, 0.9], 0xfff8e8, -a);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.09; g.position.y = Math.sin(t * 1.4) * 2.5; }, [cx, 0, cz]);
+      break;
+    }
+    case "skyline": {
+      // Extra downtown stepped skyscrapers, rooftop tower cranes, glowing park trees, blimps & multi-lane flying cars
+      scatter(26, 18, 86, 12, (x, y, z, _i, k) => {
+        const w = R0(10, 18), h = R0(45, 105), ry = R0(0, 3);
+        const col = [0x00f0ff, 0x39ff14, 0xffd21a, 0xff4fa8][k % 4];
+        B.put("win", P.box, x, y, z, [w, h, w], 0xa0d8ff, ry, 0, 0, [w / 12, h / 32, 0, 0]);
+        B.put("glow", P.box, x, y + h, z, [w * 1.04, 1.0, w * 1.04], col, ry);
+        if (k % 3 === 0) { // Rooftop tower crane
+          B.put("shiny", P.cyl, x, y + h + 1, z, [0.7, 18, 0.7], 0xffcc22);
+          B.put("shiny", P.box, x, y + h + 18, z, [22, 1.2, 1.2], 0xffcc22, ry);
+        }
+      });
+      scatter(28, 7, 50, 5, (x, y, z, _i, k) => {
+        B.put("solid", P.cyl, x, y, z, [0.5, 8, 0.5], 0x3b2a20);
+        B.put("glow", P.sph, x, y + 8.5, z, [3.2, 2.8, 3.2], k % 2 ? 0x39ff88 : 0x00e5ff);
+      });
+      animated(b => {
+        for (let k = 0; k < 56; k++) {
+          const a = (k / 56) * Math.PI * 2, r = R + R0(15, 110), h = midY + R0(16, 65);
+          b.put("glow", P.boxC, Math.cos(a) * r, h, Math.sin(a) * r, [1.3, 0.5, 4.8], k % 2 ? 0x00f0ff : 0xffd21a, -a);
+        }
+      }, (g, t) => { g.rotation.y = -t * 0.085; }, [cx, 0, cz]);
+      break;
+    }
+    case "ice": {
+      // Crystal stalagmites, frozen glacier arches, glowing igloos/ice-lantern lodges, snow-covered pines & aurora ribbons
+      scatter(44, 7, 62, 5, (x, y, z, _i, k) => {
+        const h = R0(10, 22);
+        B.put("solid", P.cyl, x, y, z, [0.65, h * 0.35, 0.65], 0x4a3525);
+        B.put("solid", P.cone6, x, y + h * 0.25, z, [4.6, h * 0.65, 4.6], k % 2 ? 0x1b5248 : 0x24665a);
+        B.put("solid", P.cone6, x, y + h * 0.55, z, [3.4, h * 0.48, 3.4], 0xdff6ff);
+      });
+      scatter(16, 10, 64, 8, (x, y, z, _i, k) => {
+        // Glowing igloo / ice lodge
+        const col = k % 2 ? 0x60f8ff : 0xffe082;
+        B.put("shiny", P.dome, x, y, z, [6.2, 4.8, 6.2], 0xb8eeff);
+        B.put("glow", P.box, x, y + 1.2, z + 5.6, [2.2, 2.2, 1.4], col);
+      });
+      scatter(12, 14, 70, 10, (x, y, z) => {
+        B.put("add", P.tor, x, y + 2, z, [11, 11, 2.2], 0x80f4ff, R0(0, 3), 0);
+      });
+      animated(b => {
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * Math.PI * 2, r = R + 120;
+          b.put("skyAdd", P.boxC, Math.cos(a) * r, midY + 115 + Math.sin(k) * 18, Math.sin(a) * r, [70, 26, 2], k % 2 ? 0x39ffb8 : 0x60b8ff, -a);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.015; }, [cx, 0, cz]);
+      break;
+    }
+    case "volcano": {
+      // Smoking lava vents, magma geysers, charred iron watchtowers, lava waterfalls & rising ember plumes
+      scatter(22, 9, 64, 7, (x, y, z, _i, k) => {
+        const h = R0(8, 18);
+        B.put("solid", P.cone6, x, y, z, [5.5, h, 5.5], 0x261818);
+        B.put("glow", P.cyl, x, y + h * 0.8, z, [1.8, 4.5, 1.8], k % 2 ? 0xff4500 : 0xffb300);
+        B.put("add", P.sph, x, y + h + 3.5, z, [3.8, 4.5, 3.8], 0xff6a00);
+      });
+      scatter(14, 12, 66, 8, (x, y, z) => {
+        // Charred iron obsidian watchtower with fire brazier
+        const h = R0(20, 34);
+        B.put("solid", P.box, x, y, z, [4.6, h, 4.6], 0x1e1416);
+        B.put("solid", P.box, x, y + h, z, [6.4, 2.2, 6.4], 0x2e1e1e);
+        B.put("glow", P.sph, x, y + h + 3.4, z, 2.2, 0xff5500);
+        B.put("add", P.sph, x, y + h + 3.8, z, 4.8, 0xff8800);
+      });
+      animated(b => {
+        for (let k = 0; k < 60; k++) {
+          const a = (k / 60) * Math.PI * 2, r = R0(30, R + 90), h = midY + R0(8, 68);
+          b.put("glow", P.sph, Math.cos(a) * r, h, Math.sin(a) * r, R0(0.6, 1.3), k % 2 ? 0xff5500 : 0xffd21a);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.04; g.position.y = ((t * 9) % 36) - 10; }, [cx, 0, cz]);
+      break;
+    }
+    case "castle": {
+      // Clustered castle keeps with spires & banners, stone aqueduct arches, hillside cypress groves & floating wizard lanterns
+      scatter(16, 14, 72, 10, (x, y, z, _i, k) => {
+        const h = R0(24, 46), col = k % 2 ? 0xff3b5c : 0x8a4dff;
+        B.put("solid", P.cyl, x, y, z, [4.8, h, 4.8], 0x6c6678);
+        B.put("solid", P.cone6, x, y + h, z, [5.6, 13, 5.6], 0x2d2448);
+        B.put("glow", P.box, x, y + h + 12, z, [0.4, 5.5, 3.2], col);
+      });
+      scatter(10, 18, 76, 12, (x, y, z) => {
+        // Stone aqueduct arch span
+        const ry = R0(0, 3);
+        for (let p = -1; p <= 1; p++) B.put("solid", P.box, x + Math.cos(ry) * p * 10, y, z + Math.sin(ry) * p * 10, [3.2, 18, 3.2], 0x726c7e, ry);
+        B.put("solid", P.box, x, y + 17.5, z, [24, 3.2, 3.6], 0x645e70, ry);
+      });
+      scatter(42, 7, 58, 4, (x, y, z) => {
+        const h = R0(10, 20);
+        B.put("solid", P.cyl, x, y, z, [0.55, h * 0.25, 0.55], 0x422d1e);
+        B.put("solid", P.cone6, x, y + h * 0.2, z, [2.4, h * 0.85, 2.4], 0x1c4a2e);
+      });
+      animated(b => {
+        for (let k = 0; k < 44; k++) {
+          const a = (k / 44) * Math.PI * 2, r = R0(35, R + 75), h = midY + R0(14, 48);
+          b.put("glow", P.sph, Math.cos(a) * r, h, Math.sin(a) * r, 0.9, k % 2 ? 0xffb84d : 0xb366ff);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.035; g.position.y = Math.sin(t * 0.9) * 3; }, [cx, 0, cz]);
+      break;
+    }
+    case "graveyard": {
+      // Dense crooked deadwood trees, gothic iron fences, tilted headstone clusters, ornate mausoleums, glowing pumpkins & haunted manor
+      scatter(42, 7, 58, 5, (x, y, z, _i, k) => {
+        const h = R0(11, 22);
+        B.put("solid", P.cylT, x, y, z, [1.1, h, 1.1], 0x221b26, R0(0, 3), R0(-0.12, 0.12));
+        B.put("solid", P.cyl, x + 2.2, y + h * 0.65, z, [0.45, 6.5, 0.45], 0x221b26, 0, 0.7);
+        B.put("solid", P.cyl, x - 2.0, y + h * 0.72, z, [0.4, 5.5, 0.4], 0x221b26, 0, -0.65);
+        if (k % 3 === 0) B.put("glow", P.sph, x + 2.2, y + 0.9, z + 1.8, 1.1, 0xff7b00);
+      });
+      scatter(34, 6, 48, 4, (x, y, z, _i, k) => {
+        // Headstone cluster + wrought-iron fence post
+        const ry = R0(0, 3);
+        B.put("solid", P.box, x, y, z, [2.2, 3.6, 0.6], 0x5c5c6e, ry, R0(-0.18, 0.18));
+        B.put("solid", P.box, x + 2.5, y, z + 1.1, [1.8, 2.8, 0.5], 0x4e4e5e, ry + 0.3, R0(-0.2, 0.2));
+        if (k % 2 === 0) B.put("glow", P.sph, x - 1.5, y + 0.8, z, 0.75, 0x39ff14);
+      });
+      scatter(14, 12, 64, 8, (x, y, z) => {
+        // Ornate stone mausoleum
+        const ry = R0(0, 3);
+        B.put("solid", P.box, x, y, z, [7.5, 6.5, 9.5], 0x4a485a, ry);
+        B.put("solid", P.cone4, x, y + 6.5, z, [6.5, 4.5, 6.5], 0x323042, ry + Math.PI / 4);
+        B.put("glow", P.box, x, y + 2.2, z, [2.2, 3.8, 9.8], 0x7dff4f, ry);
+      });
+      // Looming haunted manor silhouette on the horizon
+      const ma = -2.2, mx = cx + Math.cos(ma) * (R + 170), mz = cz + Math.sin(ma) * (R + 170), mry = Math.atan2(cx - mx, cz - mz);
+      B.put("solid", P.box, mx, gy, mz, [62, 42, 30], 0x1b1526, mry);
+      B.put("solid", P.cone4, mx, gy + 42, mz, [48, 26, 26], 0x140e1e, mry);
+      B.put("solid", P.box, mx + Math.cos(mry) * 26, gy, mz + Math.sin(mry) * 26, [14, 68, 14], 0x1b1526, mry);
+      B.put("solid", P.cone4, mx + Math.cos(mry) * 26, gy + 68, mz + Math.sin(mry) * 26, [12, 22, 12], 0x140e1e, mry);
+      B.put("glow", P.box, mx, gy + 20, mz, [38, 6, 31], 0xff9f1a, mry);
+      animated(b => {
+        for (let k = 0; k < 36; k++) {
+          const a = (k / 36) * Math.PI * 2, r = R0(30, R + 75), h = midY + R0(10, 42);
+          b.put("add", P.sph, Math.cos(a) * r, h, Math.sin(a) * r, 1.8, k % 2 ? 0x60ffb8 : 0xb066ff);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.05; g.position.y = Math.sin(t * 1.1) * 4; }, [cx, 0, cz]);
+      break;
+    }
+    case "desert": {
+      // Red-rock canyon arches, stepped pyramids, desert oasis palm clusters, sandstone obelisks & giant saguaro cacti
+      scatter(12, 16, 72, 10, (x, y, z) => {
+        B.put("solid", P.tor, x, y + 1, z, [12, 12, 2.8], 0xc96236, R0(0, 3), 0);
+      });
+      scatter(16, 10, 62, 7, (x, y, z) => {
+        // Desert oasis pool + palm cluster
+        B.put("glow", P.cyl, x, y + 0.1, z, [6.5, 0.3, 6.5], 0x00d9c0);
+        for (let p = 0; p < 3; p++) {
+          const ox = x + Math.cos(p * 2.1) * 5.2, oz = z + Math.sin(p * 2.1) * 5.2, h = R0(10, 15);
+          B.put("solid", P.cyl, ox, y, oz, [0.55, h, 0.55], 0x7a4e2a);
+          B.put("solid", P.cone6, ox, y + h, oz, [4.2, 2.4, 4.2], 0x248c3e);
+        }
+      });
+      scatter(20, 9, 60, 5, (x, y, z) => {
+        // Sandstone obelisk
+        const h = R0(14, 26);
+        B.put("solid", P.box, x, y, z, [3.2, h, 3.2], 0xd9a86c, R0(0, 3));
+        B.put("glow", P.cone4, x, y + h, z, [2.4, 4.2, 2.4], 0xffd21a, 0.78);
+      });
+      scatter(38, 7, 56, 3.5, (x, y, z) => {
+        const h = R0(7, 13);
+        B.put("solid", P.cyl, x, y, z, [0.75, h, 0.75], 0x2e7d32);
+        B.put("solid", P.cyl, x + 1.4, y + h * 0.45, z, [0.55, 3.4, 0.55], 0x2e7d32);
+        B.put("solid", P.cyl, x - 1.3, y + h * 0.58, z, [0.5, 2.8, 0.5], 0x2e7d32);
+      });
+      break;
+    }
+    case "nexus": {
+      // Interlocking rotating metal gears, floating space-station docks, plasma pylons & hovering cargo drones
+      scatter(26, 9, 62, 6, (x, y, z, _i, k) => {
+        const col = [0x00f0ff, 0x39ff14, 0xff9f1a][k % 3], h = R0(14, 28);
+        B.put("shiny", P.cyl6, x, y, z, [1.8, h, 1.8], 0x303852);
+        B.put("glow", P.tor, x, y + h * 0.6, z, [3.2, 3.2, 0.5], col, 0, Math.PI / 2);
+        B.put("glow", P.sph, x, y + h + 1.5, z, 1.6, col);
+      });
+      horizon(14, 90, 230, (x, z, _a, k) => {
+        // Floating space-station dock
+        const py = midY + R0(20, 75), col = k % 2 ? 0x00f0ff : 0xffb347;
+        B.put("shiny", P.box, x, py, z, [28, 10, 18], 0x2c344c, R0(0, 3));
+        B.put("glow", P.tor, x, py + 5, z, [18, 18, 1.2], col, 0, Math.PI / 2);
+      });
+      for (let gr = 0; gr < 2; gr++) {
+        const r = R * 0.55 + gr * 55, gh = midY + 55 + gr * 24;
+        animated(b => {
+          b.put("shiny", P.tor, 0, 0, 0, [32, 32, 3.2], 0x54627e, 0, Math.PI / 2);
+          for (let t = 0; t < 12; t++) {
+            const a = (t / 12) * Math.PI * 2;
+            b.put("glow", P.boxC, Math.cos(a) * 35, 0, Math.sin(a) * 35, [5, 3.5, 4], gr ? 0x00f0ff : 0xff9f1a, -a);
+          }
+        }, (g, t) => { g.rotation.y = t * (gr ? -0.22 : 0.18); }, [cx + (gr ? 95 : -95), gh, cz + (gr ? -60 : 60)]);
+      }
+      animated(b => {
+        for (let k = 0; k < 28; k++) {
+          const a = (k / 28) * Math.PI * 2, r = R0(40, R + 70), h = midY + R0(14, 48);
+          b.put("shiny", P.boxC, Math.cos(a) * r, h, Math.sin(a) * r, [3.2, 1.6, 4.4], 0x485670, -a);
+          b.put("glow", P.sph, Math.cos(a) * r, h - 1.0, Math.sin(a) * r, 0.85, 0x00f0ff);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.06; }, [cx, 0, cz]);
+      break;
+    }
+    case "clay": {
+      // Layered red-rock hoodoos, wooden mine-shaft trestles, water towers, rustic ranch fences, cacti & circling canyon hawks
+      scatter(34, 8, 66, 6, (x, y, z) => {
+        const h = R0(10, 24);
+        B.put("solid", P.cyl6, x, y, z, [2.6, h, 2.6], 0xb84a28);
+        B.put("solid", P.cyl6, x, y + h, z, [4.6, 2.8, 4.6], 0xd46238);
+      });
+      scatter(10, 12, 64, 8, (x, y, z) => {
+        // Rustic wooden water tower
+        for (const [ox, oz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) B.put("solid", P.cyl, x + ox, y, z + oz, [0.45, 11, 0.45], 0x6b4423);
+        B.put("solid", P.cyl, x, y + 11, z, [4.2, 6.2, 4.2], 0x8a5a32);
+        B.put("solid", P.cone6, x, y + 17.2, z, [4.8, 3.2, 4.8], 0x5c3a1e);
+      });
+      scatter(10, 14, 68, 9, (x, y, z) => {
+        // Wooden mine-shaft trestle frame
+        const ry = R0(0, 3);
+        B.put("solid", P.box, x, y, z, [11, 9, 8], 0x5c3a1e, ry);
+        B.put("solid", P.box, x, y + 9, z, [13, 1.4, 9.5], 0x7a4e2a, ry);
+        B.put("glow", P.sph, x, y + 7.2, z, 1.0, 0xffc145);
+      });
+      scatter(36, 6, 52, 3.5, (x, y, z, _i, k) => {
+        if (k % 2 === 0) {
+          const h = R0(5, 10);
+          B.put("solid", P.cyl, x, y, z, [0.65, h, 0.65], 0x3b7a36);
+          B.put("solid", P.cyl, x + 1.2, y + h * 0.45, z, [0.45, 2.6, 0.45], 0x3b7a36);
+        } else {
+          // Ranch rail fence
+          const ry = R0(0, 3);
+          B.put("solid", P.box, x, y + 1.2, z, [7, 0.35, 0.35], 0x7a502c, ry);
+          B.put("solid", P.box, x, y + 2.2, z, [7, 0.35, 0.35], 0x7a502c, ry);
+        }
+      });
+      animated(b => {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2, r = R0(45, R + 75), h = midY + R0(28, 62);
+          b.put("solid", P.boxC, Math.cos(a) * r, h, Math.sin(a) * r, [4.2, 0.35, 1.2], 0x3b2416, -a);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.075; }, [cx, 0, cz]);
+      break;
+    }
+    case "bog": {
+      // Rickety stilt shacks with porch lanterns, giant lily-pad ponds, gnarled cypress moss, cattails & drifting swamp fireflies
+      scatter(12, 12, 64, 8, (x, y, z) => {
+        const ry = R0(0, 3);
+        for (const [ox, oz] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) B.put("solid", P.cyl, x + ox, y, z + oz, [0.4, 4.5, 0.4], 0x422b18);
+        B.put("solid", P.box, x, y + 4.5, z, [7.2, 4.8, 6.4], 0x563922, ry);
+        B.put("solid", P.cone4, x, y + 9.3, z, [6.2, 3.6, 6.2], 0x2d3a20, ry + Math.PI / 4);
+        B.put("glow", P.sph, x, y + 6.8, z + 3.6, 0.85, 0xffe066);
+      });
+      scatter(26, 7, 56, 5, (x, y, z) => {
+        B.put("solid", P.cyl, x, y + 0.15, z, [4.8, 0.25, 4.8], 0x2a7a36);
+        B.put("glow", P.sph, x + 0.6, y + 0.6, z, 0.75, 0xff80c0);
+      });
+      scatter(36, 6, 50, 3.5, (x, y, z) => {
+        // Cattail reed cluster
+        for (let r = 0; r < 4; r++) {
+          const ox = x + R0(-1.5, 1.5), oz = z + R0(-1.5, 1.5), h = R0(3.5, 6.5);
+          B.put("solid", P.cyl, ox, y, oz, [0.14, h, 0.14], 0x2e6b28);
+          B.put("solid", P.cyl, ox, y + h - 1.2, oz, [0.32, 1.2, 0.32], 0x4f2c14);
+        }
+      });
+      animated(b => {
+        for (let k = 0; k < 56; k++) {
+          const a = (k / 56) * Math.PI * 2, r = R0(25, R + 70), h = midY + R0(6, 36);
+          b.put("glow", P.sph, Math.cos(a) * r, h, Math.sin(a) * r, 0.65, k % 2 ? 0x9dff40 : 0xffe66d);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.03; g.position.y = Math.sin(t * 1.2) * 2.5; }, [cx, 0, cz]);
+      break;
+    }
+    case "creek": {
+      // Timber log cabins with warm glowing windows, wooden waterwheels, layered birch & pine groves, creek boulders & mountain peaks
+      peaks(18, 120, 290, gy, [0x2a4d36, 0x365c44, 0x486958], 0xeaf4f8, 110, 210);
+      scatter(14, 12, 66, 8, (x, y, z, _i, k) => {
+        const ry = R0(0, 3);
+        B.put("solid", P.box, x, y, z, [8.5, 5.5, 7.2], 0x6e4322, ry);
+        B.put("solid", P.cone4, x, y + 5.5, z, [7.2, 4.4, 7.2], 0x3c2616, ry + Math.PI / 4);
+        B.put("glow", P.box, x, y + 2.4, z, [8.7, 1.8, 2.2], 0xffd266, ry);
+        if (k % 2 === 0) B.put("solid", P.tor, x + 4.8, y + 3.2, z, [3.2, 3.2, 0.45], 0x5c361a, ry, 0);
+      });
+      scatter(36, 7, 56, 4.5, (x, y, z, _i, k) => {
+        if (k % 2 === 0) {
+          // Birch tree
+          const h = R0(11, 20);
+          B.put("solid", P.cyl, x, y, z, [0.55, h * 0.65, 0.55], 0xe6e0d4);
+          B.put("solid", P.sph, x, y + h * 0.72, z, [4.2, 4.8, 4.2], 0x8cc63f);
+        } else {
+          // Mossy creek boulder
+          const s = R0(2.2, 4.5);
+          B.put("solid", P.dode, x, y + s * 0.45, z, [s, s * 0.7, s * 0.9], 0x6e736e, R0(0, 3));
+        }
+      });
+      break;
+    }
+    case "haunted_forest": {
+      // Even denser psychedelic mushroom groves, glowing crystal clusters, eerie lantern shrines & swirling neon spore-orbs / wisps
+      scatter(28, 9, 60, 5, (x, y, z, _i, k) => {
+        crystal(B, "glow", x, y, z, R0(1.8, 3.4), [0x39ff14, 0xff2bd6, 0x00f0ff, 0xb026ff][k % 4], 4);
+      });
+      scatter(14, 12, 62, 6, (x, y, z, _i, k) => {
+        // Eerie glowing lantern shrine
+        const col = k % 2 ? 0x39ff14 : 0xff2bd6;
+        B.put("solid", P.box, x, y, z, [3.2, 5.5, 3.2], 0x26123a);
+        B.put("solid", P.cone4, x, y + 5.5, z, [4.2, 2.8, 4.2], 0x3b185c, Math.PI / 4);
+        B.put("glow", P.sph, x, y + 3.6, z, 1.3, col);
+        B.put("add", P.sph, x, y + 3.6, z, 3.0, col);
+      });
+      animated(b => {
+        for (let k = 0; k < 64; k++) {
+          const a = (k / 64) * Math.PI * 2, r = R0(25, R + 75), h = midY + R0(8, 44);
+          const col = [0x39ff14, 0xff2bd6, 0x00f0ff, 0xc866ff][k % 4];
+          b.put("glow", P.sph, Math.cos(a) * r, h, Math.sin(a) * r, R0(0.7, 1.4), col);
+        }
+      }, (g, t) => { g.rotation.y = t * 0.045; g.position.y = Math.sin(t * 1.0) * 3.5; }, [cx, 0, cz]);
       break;
     }
   }
