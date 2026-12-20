@@ -565,11 +565,11 @@ export class BattleArena {
     if (!D.decks.length) return;
     const acc = new THREE.Color(D.accent);
     const deckMat = D.id === "battle_volcano"
-      ? new THREE.MeshStandardMaterial({ color: 0x3a2c38, roughness: 0.8, metalness: 0.25 })
-      : new THREE.MeshStandardMaterial({ color: 0x24104a, emissive: 0x1a0a3a, roughness: 0.35, metalness: 0.55 });
+      ? new THREE.MeshStandardMaterial({ color: 0x3a2c38, roughness: 0.8, metalness: 0.25, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: 0x24104a, emissive: 0x1a0a3a, roughness: 0.35, metalness: 0.55, side: THREE.DoubleSide });
     const sideMat = D.id === "battle_volcano"
-      ? new THREE.MeshStandardMaterial({ color: 0x1e161e, roughness: 0.9 })
-      : new THREE.MeshStandardMaterial({ color: 0x160830, emissive: 0x220a44, roughness: 0.5, metalness: 0.4 });
+      ? new THREE.MeshStandardMaterial({ color: 0x1e161e, roughness: 0.9, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: 0x160830, emissive: 0x220a44, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide });
     const edgeMat = new THREE.MeshBasicMaterial({ color: acc });
     const railMat = new THREE.MeshBasicMaterial({ color: D.id === "battle_volcano" ? 0xff8a00 : 0xff2bd6 });
 
@@ -640,8 +640,68 @@ export class BattleArena {
       }
     }
 
+    // Solid underside ceilings: the extruded ring / box slabs can be see-through from Level 1,
+    // so cap every deck with an opaque downward-facing panel plus glowing support ribs.
+    {
+      const lava = D.id === "battle_volcano";
+      const ceilMat = lava
+        ? new THREE.MeshStandardMaterial({ color: 0x2a1f2c, roughness: 0.95, metalness: 0.1, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({ color: 0x1b0b3d, emissive: 0x1a0840, emissiveIntensity: 0.6, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide });
+      const ribMat = lava
+        ? new THREE.MeshStandardMaterial({ color: 0x140d14, roughness: 0.9, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({ color: 0x0e0424, emissive: 0x2a0a55, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide });
+      const ribGlow = new THREE.MeshBasicMaterial({ color: lava ? 0xff5a00 : 0x00f0ff });
+      for (const d of D.decks) {
+        const yb = d.y - DECK_T;
+        if (d.kind === "ring") {
+          const r0 = d.r0!, r1 = d.r1!;
+          const ceil = new THREE.Mesh(new THREE.RingGeometry(r0 - 0.05, r1 + 0.05, 128, 1), ceilMat);
+          ceil.rotation.x = Math.PI / 2; // normal -> -Y (faces down)
+          ceil.position.y = yb - 0.02;
+          G.add(ceil);
+          // radial neon ribs every 15 degrees
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const rm = (r0 + r1) / 2;
+            const rib = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0 - 1.5, 0.45, 0.7), ribMat);
+            rib.position.set(Math.cos(a) * rm, yb - 0.25, Math.sin(a) * rm);
+            rib.rotation.y = -a;
+            G.add(rib);
+            const glow = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0 - 3, 0.08, 0.22), ribGlow);
+            glow.position.set(Math.cos(a) * rm, yb - 0.5, Math.sin(a) * rm);
+            glow.rotation.y = -a;
+            G.add(glow);
+          }
+          for (const rr of [r0 + 0.6, r1 - 0.6]) {
+            const band = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.16, 6, 128), ribGlow);
+            band.rotation.x = Math.PI / 2; band.position.y = yb - 0.12; G.add(band);
+          }
+        } else {
+          const w = d.x1! - d.x0!, l = d.z1! - d.z0!;
+          const cx = (d.x0! + d.x1!) / 2, cz = (d.z0! + d.z1!) / 2;
+          const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.1, l + 0.1), ceilMat);
+          ceil.rotation.x = Math.PI / 2; // faces down
+          ceil.position.set(cx, yb - 0.02, cz);
+          G.add(ceil);
+          // cross beams along the longer axis, every ~8 m, with a magma-lit strip
+          const alongX = w >= l;
+          const span = alongX ? w : l, cross = alongX ? l : w;
+          const n = Math.max(1, Math.round(span / 8));
+          for (let i = 0; i <= n; i++) {
+            const t = -span / 2 + 0.6 + (span - 1.2) * (i / n);
+            const beam = new THREE.Mesh(alongX ? new THREE.BoxGeometry(0.8, 0.5, cross - 0.4) : new THREE.BoxGeometry(cross - 0.4, 0.5, 0.8), ribMat);
+            beam.position.set(cx + (alongX ? t : 0), yb - 0.27, cz + (alongX ? 0 : t));
+            G.add(beam);
+            const glow = new THREE.Mesh(alongX ? new THREE.BoxGeometry(0.22, 0.08, cross - 1.2) : new THREE.BoxGeometry(cross - 1.2, 0.08, 0.22), ribGlow);
+            glow.position.set(cx + (alongX ? t : 0), yb - 0.55, cz + (alongX ? 0 : t));
+            G.add(glow);
+          }
+        }
+      }
+    }
+
     // wide drive-up ramps
-    const rampTop = new THREE.MeshStandardMaterial({ map: this.tex(makeRampTexture(D.accent)), emissive: acc, emissiveIntensity: 0.3, roughness: 0.45 });
+    const rampTop = new THREE.MeshStandardMaterial({ map: this.tex(makeRampTexture(D.accent)), emissive: acc, emissiveIntensity: 0.3, roughness: 0.45, side: THREE.DoubleSide });
     for (const c of D.climbs) {
       const grp = new THREE.Group();
       const sh = new THREE.Shape();
