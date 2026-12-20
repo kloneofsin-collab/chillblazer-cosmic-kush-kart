@@ -148,12 +148,12 @@ function getLeafBalloonGeo() {
     const parts: THREE.BufferGeometry[] = [];
     const veins: number[] = [];
     for (const f of LEAFLETS) {
-      const g = new THREE.ExtrudeGeometry(leafletShape(f.len, f.w), { depth: 0.22, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.05, bevelSegments: 6, curveSegments: 8 });
-      g.translate(0, 0.12, -0.1);
+      const g = new THREE.ExtrudeGeometry(leafletShape(f.len, f.w), { depth: 0.12, bevelEnabled: true, bevelThickness: 0.17, bevelSize: 0.04, bevelSegments: 5, curveSegments: 8 });
+      g.translate(0, 0, 0); // stem (leaflet base) at the origin = the knot
       g.rotateZ(-f.a);
       parts.push(g.index ? g.toNonIndexed() : g);
       const sx = Math.sin(f.a), cy = Math.cos(f.a);
-      veins.push(sx * 0.1, 0.12 + cy * 0.1, 0.3, sx * f.len * 0.9, 0.12 + cy * f.len * 0.9, 0.3);
+      veins.push(sx * 0.1, 0.12 + cy * 0.1, 0.24, sx * f.len * 0.9, 0.12 + cy * f.len * 0.9, 0.24);
     }
     leafBalloonGeo = mergeGeometries(parts, false)!;
     leafBalloonGeo.computeVertexNormals();
@@ -163,57 +163,71 @@ function getLeafBalloonGeo() {
   return leafBalloonGeo;
 }
 
-function makeBalloonGroup(colHex: number): THREE.Group {
+const LEAF_BALLOON_SCALE = 0.36; // ~0.6 m tall weed-leaf balloon (about helmet size)
+/** Anchor on the back of the seat where all 3 strings tie on (body-local; +Z is behind the kart). */
+const BALLOON_ANCHOR = new THREE.Vector3(0, 0.9, 1.15);
+/** Knot positions of the 3 balloons, fanned side-by-side above the driver's head (body-local). */
+const BALLOON_KNOTS = [
+  new THREE.Vector3(0, 2.8, 1.1),
+  new THREE.Vector3(-0.68, 2.45, 0.95),
+  new THREE.Vector3(0.68, 2.45, 0.95),
+];
+const BALLOON_TILT = [0, 0.16, -0.16];
+
+function balloonStringCurve(knot: THREE.Vector3) {
+  const mid = knot.clone().multiplyScalar(0.5);
+  mid.x += Math.sign(knot.x) * 0.08;
+  mid.z += 0.06;
+  return new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), mid, knot.clone());
+}
+
+function makeBalloonGroup(colHex: number, slot = 0): THREE.Group {
   const g = new THREE.Group();
-  // Curved tether string from anchor (0,0,0) up to the knot
-  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.22, 0.8, 0.05), new THREE.Vector3(0, 1.55, 0));
-  const stringMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.028, 5, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+  const knot = BALLOON_KNOTS[slot % 3].clone().sub(BALLOON_ANCHOR);
+
+  // Thin white curved tether string from the seat anchor up to the knot
+  const stringMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(balloonStringCurve(knot), 12, 0.014, 4, false),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
+  );
   g.add(stringMesh);
 
-  // Puffy glossy foil / mylar weed-leaf balloon
-  const bMat = new THREE.MeshPhysicalMaterial({ // hero-tinted glowing rim / knot
-    color: colHex,
-    emissive: colHex,
-    emissiveIntensity: 0.32,
-    roughness: 0.14,
-    metalness: 0.45,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    reflectivity: 0.9,
-    transparent: true,
-    opacity: 0.96,
-  });
-  const rimMat = bMat;
-  const bMat2 = new THREE.MeshPhysicalMaterial({
+  // Everything that bobs: the leaf balloon + its knot, pivoting around the seat anchor
+  const bob = new THREE.Group();
+  g.add(bob);
+
+  // Sleek glossy foil / mylar green weed-leaf balloon (thin, puffy bevel)
+  const leafMat = new THREE.MeshPhysicalMaterial({
     color: 0x3fe01c, emissive: 0x1d8a0c, emissiveIntensity: 0.35,
     roughness: 0.16, metalness: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.05,
   });
-  const rim = new THREE.Mesh(getLeafBalloonGeo(), rimMat);
-  rim.position.set(0, 1.72, -0.06);
-  rim.scale.set(1.15 * 1.07, 1.15 * 1.07, 1.0);
-  g.add(rim);
-  const leaf = new THREE.Mesh(getLeafBalloonGeo(), bMat2);
-  leaf.position.y = 1.72;
-  leaf.scale.set(1.15, 1.15, 1.25);
-  g.add(leaf);
+  const leaf = new THREE.Mesh(getLeafBalloonGeo(), leafMat);
+  leaf.scale.setScalar(LEAF_BALLOON_SCALE);
+  leaf.rotation.z = BALLOON_TILT[slot % 3];
+  leaf.position.copy(knot);
+  bob.add(leaf);
 
-  // darker leaflet veins
-  const veins = new THREE.LineSegments(veinGeo!, new THREE.LineBasicMaterial({ color: 0x0b5a06, transparent: true, opacity: 0.75 }));
-  veins.position.copy(leaf.position);
+  // faint leaflet veins
+  const veins = new THREE.LineSegments(veinGeo!, new THREE.LineBasicMaterial({ color: 0x0b5a06, transparent: true, opacity: 0.6 }));
   veins.scale.copy(leaf.scale);
-  g.add(veins);
+  veins.rotation.copy(leaf.rotation);
+  veins.position.copy(leaf.position);
+  bob.add(veins);
 
-  // little tied balloon knot at the stem
-  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 7), bMat);
-  knot.rotation.x = Math.PI;
-  knot.position.y = 1.5;
-  g.add(knot);
-  const knot2 = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.2, 7), bMat2);
-  knot2.rotation.x = Math.PI;
-  knot2.position.set(0, 1.5, 0.03);
-  g.add(knot2);
+  // tiny neat tied knot at the bottom stem, lightly tinted with the kart's hero color
+  const knotMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(0.045, 0.08, 7),
+    new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0x3fe01c).lerp(new THREE.Color(colHex), 0.35), roughness: 0.2, metalness: 0.3, clearcoat: 1 })
+  );
+  knotMesh.rotation.x = Math.PI;
+  knotMesh.position.copy(knot).add(new THREE.Vector3(0, -0.035, 0));
+  bob.add(knotMesh);
 
-  g.userData.color = colHex;
+  g.userData.color = 0x3fe01c;
+  g.userData.slot = slot;
+  g.userData.bob = bob;
+  g.userData.string = stringMesh;
+  g.userData.knot = knot;
   return g;
 }
 
@@ -327,15 +341,13 @@ export class BattleMatch {
       }
 
       const rig = new THREE.Group();
-      rig.position.set(0, 1.35, -1.9);
+      rig.position.copy(BALLOON_ANCHOR);
       baseKart.model.body.add(rig);
 
       const balloonMeshes: THREE.Group[] = [];
       for (let b = 0; b < BALLOON_COUNT; b++) {
         const col = b === 0 ? HEROES[hi].glow : BALLOON_COLORS[b % BALLOON_COLORS.length];
-        const bg = makeBalloonGroup(col);
-        const angle = (b - 1) * 0.42;
-        bg.position.set(Math.sin(angle) * 0.65, 0, -Math.cos(angle) * 0.25);
+        const bg = makeBalloonGroup(col, b);
         rig.add(bg);
         balloonMeshes.push(bg);
       }
@@ -579,7 +591,7 @@ export class BattleMatch {
     if (popped) {
       const wp = new THREE.Vector3();
       popped.getWorldPosition(wp);
-      wp.y += 1.8;
+      wp.y += 1.2;
       const col = new THREE.Color((popped.userData.color as number) ?? 0x39ff14);
       for (let i = 0; i < 26; i++) {
         this.fx.emit(wp, new THREE.Vector3().randomDirection().multiplyScalar(6 + Math.random() * 10), i % 3 === 0 ? new THREE.Color(0xffffff) : col, 0.75, 0.65, 0.4, 0.92, 6);
@@ -1303,9 +1315,13 @@ export class BattleMatch {
     // Animate tethered balloons bobbing dynamically behind the kart
     const spdTilt = THREE.MathUtils.clamp(k.speed / 45, -0.2, 0.75);
     k.balloonMeshes.forEach((bg, bi) => {
-      bg.rotation.x = -spdTilt * 0.55 + Math.sin(t * 5.2 + k.idx * 1.7 + bi * 2.1) * 0.14;
-      bg.rotation.z = -k.steer * 0.35 + Math.cos(t * 4.1 + bi * 1.9 + k.idx) * 0.12;
-      bg.position.y = Math.sin(t * 6.0 + bi * 1.5 + k.idx) * 0.12;
+      const bob = bg.userData.bob as THREE.Group;
+      const slot = bg.userData.slot as number;
+      bob.rotation.x = -spdTilt * 0.14 + Math.sin(t * 5.2 + k.idx * 1.7 + slot * 2.1) * 0.05;
+      // splay outward a touch so neighbouring balloons never swing into each other
+      const outward = slot === 1 ? 0.04 : slot === 2 ? -0.04 : 0;
+      bob.rotation.z = -k.steer * 0.08 + outward + Math.cos(t * 4.1 + slot * 1.9 + k.idx) * 0.035;
+      bob.position.y = Math.sin(t * 6.0 + slot * 1.5 + k.idx) * 0.05;
     });
 
     if (k.invuln > 0 && k.spin <= 0) root.visible = Math.floor(t * 18) % 2 === 0;
