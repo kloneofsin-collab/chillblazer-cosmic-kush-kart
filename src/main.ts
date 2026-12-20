@@ -135,7 +135,8 @@ host.addEventListener("pointerdown", () => initAudio());
 // ---------- UI setup ----------
 function buildSelect() {
   const pills = $("class-pills"); pills.innerHTML = "";
-  CLASSES.forEach((cl, i) => { const b = document.createElement("button"); b.className = "pill" + (i === classIdx ? " sel" : ""); b.innerHTML = "<b>" + cl.label + "</b><small>" + cl.nick + "</small>"; b.onclick = () => { classIdx = i; sfx.got(); buildSelect(); }; pills.appendChild(b); });
+  const battleLock = raceMode === "battle";
+  CLASSES.forEach((cl, i) => { const b = document.createElement("button"); const on = battleLock ? i === 0 : i === classIdx; b.className = "pill" + (on ? " sel" : "") + (battleLock && i !== 0 ? " locked" : ""); b.innerHTML = "<b>" + cl.label + "</b><small>" + (battleLock && i === 0 ? "BATTLE" : cl.nick) + "</small>"; if (battleLock) { b.disabled = i !== 0; b.title = "Battle Mode is always 50cc"; } b.onclick = () => { if (battleLock) return; classIdx = i; sfx.got(); buildSelect(); }; pills.appendChild(b); });
   const mt = $("mode-pills"); mt.innerHTML = "";
   ([["circuit", "🏆 CIRCUIT", "4 TRACKS"], ["single", "🏁 SINGLE", "1 RACE"], ["battle", "⚔️ BATTLE", "4 ARENAS"]] as const).forEach(([m, a, b]) => { const el = document.createElement("button"); el.className = "pill" + (raceMode === m ? " sel" : ""); el.innerHTML = "<b>" + a + "</b><small>" + b + "</small>"; el.onclick = () => { raceMode = m; sfx.got(); buildSelect(); }; mt.appendChild(el); });
   $("btn-go").textContent = raceMode === "battle" ? "⚔️ BATTLE!" : "🏁 RACE!";
@@ -357,7 +358,7 @@ function onBattleFinish(rankings: BattleRanking[]) {
   }));
   startCeremony(order, rows, {
     title: rankings[0]?.isPlayer ? "🏆 BATTLE CHAMPION!" : "⚔️ BATTLE RESULTS!",
-    sub: arenaDef.name + " · " + CLASSES[classIdx].label + " " + CLASSES[classIdx].nick,
+    sub: arenaDef.name + " · 50cc " + CLASSES[0].nick,
     nextLabel: "NEXT ARENA ▶",
   });
 }
@@ -383,7 +384,7 @@ function startBattle() {
   screen(null); $("hud").classList.remove("hidden");
   for (const id of ["goo", "papers", "haze", "boostfx", "lock-warn", "blazed", "surgefx", "ultfx"]) $(id).classList.add("hidden");
   battle.snapCamera(camera);
-  $("hud-track").textContent = "⚔️ BATTLE · " + D.name + " · " + CLASSES[classIdx].label;
+  $("hud-track").textContent = "⚔️ BATTLE · " + D.name + " · 50cc";
   showBanner("⚔️ " + D.name.toUpperCase() + " · 3 BALLOONS!"); bannerT = 2.8;
   updateBattleHud();
   battle.drawMinimap(mctx);

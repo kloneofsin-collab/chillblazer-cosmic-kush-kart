@@ -312,7 +312,7 @@ export class BattleMatch {
     cb: BattleCallbacks
   ) {
     this.arenaIdx = arenaIdx;
-    this.classIdx = classIdx;
+    this.classIdx = 0; // Battle Mode always runs at 50cc (requested by Philip)
     this.scene = scene;
     this.fx = fx;
     this.smokeFx = smokeFx;
@@ -327,7 +327,7 @@ export class BattleMatch {
     this.mmMeta = buildArenaMinimapBase(this.mmBase, def);
 
     const order = [heroIdx, ...HEROES.map((_, i) => i).filter(i => i !== heroIdx)];
-    const cls = CLASSES[classIdx];
+    const cls = CLASSES[0]; // Battle Mode is locked to 50cc
 
     order.forEach((hi, n) => {
       const sp = def.spawns[n % def.spawns.length];

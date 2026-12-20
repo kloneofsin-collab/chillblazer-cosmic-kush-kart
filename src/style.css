@@ -291,3 +291,4 @@ body.short #setup-top .pills .pill small { font-size: clamp(7px, calc(var(--vh, 
 .tag.lvl { margin-left: 4px; background: #ffffff; color: #0a0016; }
 .tag.lvl.two { background: #ffd700; }
 .leaf-balloon { display: inline-block; height: 1.15em; width: auto; vertical-align: -0.2em; margin: 0 1px; filter: drop-shadow(0 0 4px #39ff14); }
+.pill.locked { opacity: .38; cursor: not-allowed; filter: grayscale(.6); }
