@@ -12,6 +12,7 @@ export const TRACK_GENRE: Record<string, Genre> = {
   cosmic: "grandprix", haze: "grandprix", skyline: "grandprix", beach: "island", jungle: "island", rainbow: "rainbow", nexus: "rainbow",
   graveyard: "haunted", castle: "haunted", desert: "desert", volcano: "volcano", ice: "snowland",
   clay: "desert", bog: "island", creek: "grandprix", haunted_forest: "haunted",
+  battle_donut: "grandprix", battle_haunted: "haunted", battle_beach: "island", battle_volcano: "volcano",
 };
 
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);

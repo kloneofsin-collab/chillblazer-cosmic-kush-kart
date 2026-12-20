@@ -7,6 +7,8 @@ import { VictoryStage } from "./podium";
 import { makeKart, Particles, type Kart } from "./kart";
 import { initAudio, sfx, setMuted, isMuted, engine, setHold, getSfxVolume, setSfxVolume, getMusicVolume, setMusicVolume, wakeForPreview, resumeHold, getCtx, getGainValues } from "./audio";
 import * as music from "./music";
+import { BATTLE_ARENAS, drawArenaPreview } from "./battle-arenas";
+import { BattleMatch, type BattleRanking } from "./battle";
 
 function initItemState(k: Kart) { Object.assign(k, { ult: 0, ultMesh: null, blazed: 0, blazeAura: null, steerHist: [], surge: 0, scorch: 0, scorchMesh: null }); }
 const ULT_TIME = 5.5, ULT_GRACE = 0.8, BLAZE_TIME = 4.0, BLAZE_DELAY = 0.18, PULSE_R = 22, SURGE_TIME = 3.2;
@@ -31,8 +33,9 @@ const hemi = new THREE.HemisphereLight(0xff77ff, 0x2200aa, 0.8); scene.add(hemi)
 const sun = new THREE.DirectionalLight(0xfff0e0, 1.6); sun.position.set(150, 260, -500); scene.add(sun);
 const rim = new THREE.DirectionalLight(0x00f0ff, 0.6); rim.position.set(-300, 120, 400); scene.add(rim);
 
-let trackIdx = 0, classIdx = 1, cupIdx = 0;
-let raceMode: "circuit" | "single" = "circuit";
+let trackIdx = 0, classIdx = 1, cupIdx = 0, battleIdx = 0;
+let raceMode: "circuit" | "single" | "battle" = "circuit";
+let battle: BattleMatch | null = null;
 interface GP { cup: number; race: number; pts: Record<string, number>; best: Record<string, number>; time: Record<string, number>; last: { id: string; pts: number; time: number }[] }
 let gp: GP | null = null;
 let stage: VictoryStage | null = null;
@@ -107,7 +110,7 @@ addEventListener("keydown", e => {
   if (e.repeat) return;
   keys[e.code] = true;
   if ((e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") && mode === "race") firePressed = true;
-  if (e.code === "KeyR" && (mode === "race" || mode === "countdown")) startRace();
+  if (e.code === "KeyR" && (mode === "race" || mode === "countdown")) { if (battle) startBattle(); else startRace(); }
   if ((e.code === "Escape" || e.code === "KeyP") && (mode === "race" || mode === "paused")) togglePause();
   if (e.code === "KeyM") toggleMute();
   if (e.code === "KeyN") cycleMusic();
@@ -134,19 +137,34 @@ function buildSelect() {
   const pills = $("class-pills"); pills.innerHTML = "";
   CLASSES.forEach((cl, i) => { const b = document.createElement("button"); b.className = "pill" + (i === classIdx ? " sel" : ""); b.innerHTML = "<b>" + cl.label + "</b><small>" + cl.nick + "</small>"; b.onclick = () => { classIdx = i; sfx.got(); buildSelect(); }; pills.appendChild(b); });
   const mt = $("mode-pills"); mt.innerHTML = "";
-  ([["circuit", "🏆 CIRCUIT", "4 TRACKS"], ["single", "🏁 SINGLE", "1 RACE"]] as const).forEach(([m, a, b]) => { const el = document.createElement("button"); el.className = "pill" + (raceMode === m ? " sel" : ""); el.innerHTML = "<b>" + a + "</b><small>" + b + "</small>"; el.onclick = () => { raceMode = m; sfx.got(); buildSelect(); }; mt.appendChild(el); });
+  ([["circuit", "🏆 CIRCUIT", "4 TRACKS"], ["single", "🏁 SINGLE", "1 RACE"], ["battle", "⚔️ BATTLE", "4 ARENAS"]] as const).forEach(([m, a, b]) => { const el = document.createElement("button"); el.className = "pill" + (raceMode === m ? " sel" : ""); el.innerHTML = "<b>" + a + "</b><small>" + b + "</small>"; el.onclick = () => { raceMode = m; sfx.got(); buildSelect(); }; mt.appendChild(el); });
+  $("btn-go").textContent = raceMode === "battle" ? "⚔️ BATTLE!" : "🏁 RACE!";
   const ct = $("cup-tabs"); ct.innerHTML = "";
-  CUPS.forEach((cu, i) => { const el = document.createElement("button"); el.className = "cup" + (i === cupIdx ? " sel" : ""); el.style.setProperty("--acc", cu.accent); el.textContent = "🏆 " + cu.name; el.onclick = () => { cupIdx = i; const want = raceMode === "circuit" || !cu.tracks.includes(trackIdx) ? cu.tracks[0] : trackIdx; if (want !== trackIdx || track.def.id !== TRACKS[want].id) { trackIdx = want; loadTrack(want); } sfx.got(); buildSelect(); }; ct.appendChild(el); });
   const tc = $("track-cards"); tc.innerHTML = ""; tc.classList.toggle("gp", raceMode === "circuit");
-  CUPS[cupIdx].tracks.forEach((i, n) => { const td = TRACKS[i];
-    const el = document.createElement("div"); el.className = "tcard" + ((raceMode === "circuit" || i === trackIdx) ? " sel" : ""); el.style.setProperty("--acc", td.accent);
-    if (raceMode === "circuit") { const b = document.createElement("span"); b.className = "rnum"; b.textContent = String(n + 1); el.appendChild(b); }
-    const cvs = document.createElement("canvas"); cvs.width = 160; cvs.height = 100; drawPreview(cvs, previews[i], td.accent);
-    el.appendChild(cvs);
-    const info = document.createElement("div"); info.className = "tinfo"; info.innerHTML = '<div class="tn">' + td.name + '</div><span class="tag">' + td.tag + '</span><div class="tv">' + td.vibe + '</div>'; el.appendChild(info);
-    el.onclick = () => { if (raceMode === "circuit") { raceMode = "single"; } if (trackIdx !== i) { trackIdx = i; loadTrack(i); } sfx.got(); buildSelect(); };
-    tc.appendChild(el);
-  });
+  if (raceMode === "battle") {
+    const badge = document.createElement("div"); badge.className = "battle-badge"; badge.textContent = "🎈 BALLOON BATTLE · 3 BALLOONS · 2:00 · LAST KART STANDING";
+    ct.appendChild(badge);
+    BATTLE_ARENAS.forEach((ad, i) => {
+      const el = document.createElement("div"); el.className = "tcard" + (i === battleIdx ? " sel" : ""); el.style.setProperty("--acc", ad.accent);
+      const cvs = document.createElement("canvas"); cvs.width = 160; cvs.height = 100; drawArenaPreview(cvs, ad);
+      el.appendChild(cvs);
+      const info = document.createElement("div"); info.className = "tinfo"; info.innerHTML = '<div class="tn">' + ad.name + '</div><span class="tag">' + ad.tag + '</span><div class="tv">' + ad.vibe + '</div>'; el.appendChild(info);
+      el.onclick = () => { battleIdx = i; sfx.got(); buildSelect(); };
+      el.ondblclick = () => startSetupRace();
+      tc.appendChild(el);
+    });
+  } else {
+    CUPS.forEach((cu, i) => { const el = document.createElement("button"); el.className = "cup" + (i === cupIdx ? " sel" : ""); el.style.setProperty("--acc", cu.accent); el.textContent = "🏆 " + cu.name; el.onclick = () => { cupIdx = i; const want = raceMode === "circuit" || !cu.tracks.includes(trackIdx) ? cu.tracks[0] : trackIdx; if (want !== trackIdx || track.def.id !== TRACKS[want].id) { trackIdx = want; loadTrack(want); } sfx.got(); buildSelect(); }; ct.appendChild(el); });
+    CUPS[cupIdx].tracks.forEach((i, n) => { const td = TRACKS[i];
+      const el = document.createElement("div"); el.className = "tcard" + ((raceMode === "circuit" || i === trackIdx) ? " sel" : ""); el.style.setProperty("--acc", td.accent);
+      if (raceMode === "circuit") { const b = document.createElement("span"); b.className = "rnum"; b.textContent = String(n + 1); el.appendChild(b); }
+      const cvs = document.createElement("canvas"); cvs.width = 160; cvs.height = 100; drawPreview(cvs, previews[i], td.accent);
+      el.appendChild(cvs);
+      const info = document.createElement("div"); info.className = "tinfo"; info.innerHTML = '<div class="tn">' + td.name + '</div><span class="tag">' + td.tag + '</span><div class="tv">' + td.vibe + '</div>'; el.appendChild(info);
+      el.onclick = () => { if (raceMode === "circuit") { raceMode = "single"; } if (trackIdx !== i) { trackIdx = i; loadTrack(i); } sfx.got(); buildSelect(); };
+      tc.appendChild(el);
+    });
+  }
   const c = $("cards"); c.innerHTML = "";
   HEROES.forEach((h, i) => {
     const el = document.createElement("div"); el.className = "card" + (i === selected ? " sel" : "");
@@ -179,13 +197,14 @@ $("btn-back").onclick = () => { mode = "menu"; screen("menu"); music.scene("menu
 $("btn-go").onclick = () => startSetupRace();
 $("btn-change").onclick = () => showSelect();
 $("btn-gp-next").onclick = () => { if (gp) { gp.race++; startRace(); } };
-$("btn-cer-again").onclick = () => { endCeremony(); if (gp) gp = newGP(gp.cup); startRace(); };
-$("btn-cer-next").onclick = () => { endCeremony(); if (gp) { cupIdx = (gp.cup + 1) % CUPS.length; gp = newGP(cupIdx); } else { trackIdx = (trackIdx + 1) % TRACKS.length; cupIdx = Math.floor(trackIdx / 4); } startRace(); };
+let lastWasBattle = false;
+$("btn-cer-again").onclick = () => { endCeremony(); if (lastWasBattle) { startBattle(); return; } if (gp) gp = newGP(gp.cup); startRace(); };
+$("btn-cer-next").onclick = () => { endCeremony(); if (lastWasBattle) { battleIdx = (battleIdx + 1) % BATTLE_ARENAS.length; startBattle(); return; } if (gp) { cupIdx = (gp.cup + 1) % CUPS.length; gp = newGP(cupIdx); } else { trackIdx = (trackIdx + 1) % TRACKS.length; cupIdx = Math.floor(trackIdx / 4); } startRace(); };
 $("btn-cer-setup").onclick = () => showSelect();
 $("btn-cer-more").onclick = () => $("cer-rest").classList.toggle("hidden");
-function startSetupRace() { if (raceMode === "circuit") gp = newGP(cupIdx); else gp = null; startRace(); }
+function startSetupRace() { if (raceMode === "battle") { gp = null; startBattle(); return; } if (raceMode === "circuit") gp = newGP(cupIdx); else gp = null; startRace(); }
 $("btn-resume").onclick = () => togglePause();
-$("btn-restart").onclick = () => { setHold(false); startRace(); };
+$("btn-restart").onclick = () => { setHold(false); if (battle) startBattle(); else startRace(); };
 $("btn-quit").onclick = () => { setHold(false); mode = "menu"; gp = null; clearRace(); screen("menu"); $("hud").classList.add("hidden"); music.scene("menu"); };
 $("btn-pause").onclick = () => togglePause();
 $("btn-fs").onclick = () => goFullscreenLandscape();
@@ -256,7 +275,8 @@ function updateMusicUI() {
 let toastT = 0;
 function cycleMusic() {
   initAudio(); music.cycleChoice(); updateMusicUI();
-  const ch = music.getChoice(); const t = $("music-toast"); t.textContent = music.ICON[ch] + " Music: " + (ch === "auto" ? "AUTO (" + music.LABEL[music.TRACK_GENRE[track.def.id] ?? "grandprix"] + ")" : music.LABEL[ch]);
+  const curTrackId = battle ? battle.arena.def.id : track.def.id;
+  const ch = music.getChoice(); const t = $("music-toast"); t.textContent = music.ICON[ch] + " Music: " + (ch === "auto" ? "AUTO (" + music.LABEL[music.TRACK_GENRE[curTrackId] ?? "grandprix"] + ")" : music.LABEL[ch]);
   t.classList.add("show"); clearTimeout(toastT); toastT = window.setTimeout(() => t.classList.remove("show"), 1800);
   if (mode === "select" && ch !== "auto" && ch !== "off") music.preview(ch);
 }
@@ -278,7 +298,17 @@ function togglePause() {
 }
 
 // ---------- race setup ----------
+function setHudMode(isBattle: boolean) {
+  $("hud").classList.toggle("battle-hud", isBattle);
+  $("lbl-pos").textContent = isBattle ? "BALLOONS" : "POS";
+  $("lbl-lap").textContent = isBattle ? "ALIVE" : "LAP";
+  $("lbl-time").textContent = "TIME";
+  $("lbl-speed").textContent = isBattle ? "KOs" : "SPEED";
+  $("hud-time").classList.remove("urgent");
+}
 function clearRace() {
+  if (battle) { battle.dispose(); battle = null; }
+  setHudMode(false);
   for (const k of karts) { if (k.ultMesh) freeObj(k.ultMesh); freeObj(k.model.root); k.ultMesh = null; k.blazeAura = null; k.scorchMesh = null; }
   for (const h of hazards) if (h.mesh) freeObj(h.mesh);
   for (const p of projs) freeObj(p.mesh);
@@ -286,8 +316,72 @@ function clearRace() {
   for (const p of pulses) { freeObj(p.ring); freeObj(p.dome); }
   karts = []; hazards = []; projs = []; blasts = []; pulses = [];
 }
+function fmtBattleTime(sec: number) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60), r = s % 60;
+  return m + ":" + (r < 10 ? "0" : "") + r;
+}
+function updateBattleHud() {
+  if (!battle) return;
+  const p = battle.player;
+  const bStr = p.balloons > 0 ? "🎈".repeat(p.balloons) : "💀";
+  setText("hud-pos", bStr);
+  setText("hud-lap", battle.aliveCount + "<small>/6</small>");
+  setText("hud-time", fmtBattleTime(battle.timeLeft));
+  $("hud-time").classList.toggle("urgent", battle.timeLeft <= 15 && battle.timeLeft > 0);
+  setText("hud-speed", String(p.kos));
+  $("lock-warn").classList.toggle("hidden", !battle.lockedOnPlayer);
+  $("haze").classList.toggle("hidden", !(p.hazed > 0));
+  $("boostfx").classList.toggle("hidden", !(p.boost > 0) || p.surge > 0 || p.ult > 0);
+  $("surgefx").classList.toggle("hidden", !(p.surge > 0) || p.ult > 0);
+  $("ultfx").classList.toggle("hidden", !(p.ult > 0));
+  $("blazed").classList.toggle("hidden", !(p.blazed > 0));
+  if (p.blind > 0 && !papersShown) showPapers();
+}
+function onBattleFinish(rankings: BattleRanking[]) {
+  const arenaDef = BATTLE_ARENAS[battleIdx];
+  lastWasBattle = true;
+  const order = rankings.map(r => r.hero);
+  const rows = rankings.map((r, i) => ({
+    hero: r.hero,
+    info: ORD[i] + " · " + (r.balloons > 0 ? "🎈".repeat(r.balloons) : "OUT") + " · " + r.kos + " KO" + (r.kos === 1 ? "" : "s"),
+  }));
+  startCeremony(order, rows, {
+    title: rankings[0]?.isPlayer ? "🏆 BATTLE CHAMPION!" : "⚔️ BATTLE RESULTS!",
+    sub: arenaDef.name + " · " + CLASSES[classIdx].label + " " + CLASSES[classIdx].nick,
+    nextLabel: "NEXT ARENA ▶",
+  });
+}
+function startBattle() {
+  setHold(false); initAudio(); clearRace(); endCeremony();
+  if (track.group.parent) track.dispose();
+  lastWasBattle = true;
+  battle = new BattleMatch(battleIdx, selected, classIdx, scene, renderer.capabilities.getMaxAnisotropy(), fx, smokeFx, {
+    setItemHud,
+    showBanner: (msg, dur = 2.0) => { showBanner(msg); bannerT = dur; },
+    showGoo,
+    showPapers,
+    onFinish: onBattleFinish,
+  });
+  const D = battle.arena.def;
+  const fog = scene.fog as THREE.FogExp2; fog.color.setHex(D.fog); fog.density = D.fogDensity;
+  hemi.color.setHex(D.hemi[0]); hemi.groundColor.setHex(D.hemi[1]); renderer.toneMappingExposure = D.exposure;
+  music.setRaceTrack(D.id); music.scene("race", true);
+  countdown = 3.999; mode = "countdown"; shake = 0; lastCount = -1;
+  ($("hud-portrait") as HTMLImageElement).src = asset(battle.player.hero.portrait);
+  setItemHud(null, false);
+  setHudMode(true);
+  screen(null); $("hud").classList.remove("hidden");
+  for (const id of ["goo", "papers", "haze", "boostfx", "lock-warn", "blazed", "surgefx", "ultfx"]) $(id).classList.add("hidden");
+  battle.snapCamera(camera);
+  $("hud-track").textContent = "⚔️ BATTLE · " + D.name + " · " + CLASSES[classIdx].label;
+  showBanner("⚔️ " + D.name.toUpperCase() + " · 3 BALLOONS!"); bannerT = 2.8;
+  updateBattleHud();
+  battle.drawMinimap(mctx);
+}
 function startRace() {
   setHold(false); initAudio(); clearRace(); endCeremony();
+  lastWasBattle = false;
   if (gp) { cupIdx = gp.cup; trackIdx = CUPS[gp.cup].tracks[gp.race]; }
   if (track.def.id !== TRACKS[trackIdx].id || !track.group.parent) loadTrack(trackIdx);
   const order = [selected, ...HEROES.map((_, i) => i).filter(i => i !== selected)];
@@ -1109,19 +1203,19 @@ function showResults() {
 }
 
 // ---------- victory stage ----------
-function startCeremony(order: Hero[], rows: { hero: Hero; info: string }[]) {
+function startCeremony(order: Hero[], rows: { hero: Hero; info: string }[], custom?: { title: string; sub: string; nextLabel: string }) {
   clearRace(); if (track.group.parent) track.dispose();
   mode = "podium"; screen(null); $("hud").classList.add("hidden"); music.scene("podium", true);
   const fog = scene.fog as THREE.FogExp2; fog.color.setHex(0x12001f); fog.density = 0.0035; hemi.color.setHex(0xff88ff); hemi.groundColor.setHex(0x2200aa); renderer.toneMappingExposure = 1.15;
   stage = new VictoryStage(scene, order.slice(0, 3), fx);
   const cl = CLASSES[classIdx];
-  $("cer-title").textContent = gp ? "🏆 CIRCUIT CHAMPION!" : "🏁 PODIUM FINISH!";
-  $("cer-sub").textContent = (gp ? CUPS[gp.cup].name : track.def.name) + " · " + cl.label + " " + cl.nick;
+  $("cer-title").textContent = custom ? custom.title : (gp ? "🏆 CIRCUIT CHAMPION!" : "🏁 PODIUM FINISH!");
+  $("cer-sub").textContent = custom ? custom.sub : ((gp ? CUPS[gp.cup].name : track.def.name) + " · " + cl.label + " " + cl.nick);
   const medals = ["🥇", "🥈", "🥉"]; const pid = HEROES[selected].id;
   $("cer-top3").innerHTML = rows.slice(0, 3).map((r, i) => '<div class="ct m' + (i + 1) + (r.hero.id === pid ? " me" : "") + '"><img src="' + asset(r.hero.kartArt) + '" alt=""/><div><div class="md">' + medals[i] + " " + r.hero.name + (r.hero.id === pid ? " (YOU)" : "") + '</div><div class="inf">' + r.info + '</div></div></div>').join("");
   $("cer-rest").innerHTML = rows.slice(3).map((r, i) => '<span class="' + (r.hero.id === pid ? "me" : "") + '">' + ORD[i + 3] + " " + r.hero.name + " — " + r.info.replace(/^\S+ · /, "") + '</span>').join("");
   $("cer-rest").classList.add("hidden");
-  $("btn-cer-next").textContent = gp ? "NEXT CUP ▶" : "NEXT TRACK ▶";
+  $("btn-cer-next").textContent = custom ? custom.nextLabel : (gp ? "NEXT CUP ▶" : "NEXT TRACK ▶");
   $("ceremony").classList.remove("hidden");
 }
 function endCeremony() { if (stage) { stage.dispose(); stage = null; } $("ceremony").classList.add("hidden"); }
@@ -1137,7 +1231,26 @@ function loop(now: number) {
   frameAcc += dt; frameN++;
   if (frameAcc > 2.5) { const avg = frameAcc / frameN; if (avg > 0.024 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); applyLayout(); } frameAcc = 0; frameN = 0; }
   if (track.group.parent) track.update(elapsed, dt);
-  if (mode === "countdown" || mode === "race" || (mode === "results" && karts.length)) {
+  if (battle && (mode === "countdown" || mode === "race")) {
+    if (mode === "countdown") {
+      countdown -= dt; const c = Math.ceil(countdown - 1);
+      if (c !== lastCount) { lastCount = c; if (c >= 1) { setText("countdown", String(c)); sfx.count(); } else if (c === 0) { setText("countdown", "FIGHT!"); sfx.go(); mode = "race"; } }
+    } else if (countdown > -1) { countdown -= dt; if (countdown <= -1) setText("countdown", ""); }
+    const gas = !!(keys.ArrowUp || keys.KeyW || touchState.gas || (autoGas && !(keys.ArrowDown || keys.KeyS || touchState.brake)));
+    const brake = !!(keys.ArrowDown || keys.KeyS || touchState.brake);
+    const left = !!(keys.ArrowLeft || keys.KeyA || touchState.left);
+    const right = !!(keys.ArrowRight || keys.KeyD || touchState.right);
+    const drift = !!(keys.KeyX || keys.KeyC || touchState.drift);
+    const fire = firePressed; firePressed = false;
+    battle.update(dt, mode === "race", { gas, brake, left, right, drift, fire });
+    if (battle) {
+      battle.updateCamera(camera, dt);
+      updateBattleHud();
+      battle.drawMinimap(mctx);
+    }
+    if (gooT > 0) { gooT -= dt; if (gooT <= 0) $("goo").classList.add("hidden"); }
+    if (papersShown && battle && battle.player.blind <= 0) peelPapers();
+  } else if (mode === "countdown" || mode === "race" || (mode === "results" && karts.length)) {
     const racing = mode === "race" || mode === "results";
     if (mode === "countdown") {
       countdown -= dt; const c = Math.ceil(countdown - 1);
@@ -1175,7 +1288,7 @@ function loop(now: number) {
 }
 loadTrack(0);
 requestAnimationFrame(loop);
-(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single", cup = 0) => { raceMode = m; cupIdx = cup; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, get touch() { return touchState; }, get music() { return music; }, audio: { get getSfxVolume() { return getSfxVolume(); }, get getMusicVolume() { return getMusicVolume(); }, get isMuted() { return isMuted(); }, gains: getGainValues }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); },
+(window as any).__ckk = { get mode() { return mode; }, get karts() { return karts; }, startRace, get track() { return track; }, renderer, setTrack: (i: number) => { trackIdx = i; }, get gp() { return gp; }, setMode: (m: "circuit" | "single" | "battle", cup = 0) => { raceMode = m; cupIdx = cup; }, setBattleArena: (i: number) => { battleIdx = i; }, startBattle, get battle() { return battle; }, startSetupRace, finishNow: () => { const k = karts[0]; if (k) k.s = 3 * track.length - 15; }, get stage() { return stage; }, get touch() { return touchState; }, get music() { return music; }, audio: { get getSfxVolume() { return getSfxVolume(); }, get getMusicVolume() { return getMusicVolume(); }, get isMuted() { return isMuted(); }, gains: getGainValues }, setClass: (i: number) => { classIdx = i; }, selectHero: (i: number) => { selected = i; }, useItem: (id: WeaponId) => { player.item = id; useItem(player); },
   useItemFor: (idx: number, id: WeaponId) => { const k = karts[idx]; if (k) { k.item = id; useItem(k); } }, rollItem: (pos: number) => rollItem(pos), itemWeights: (pos: number) => itemWeights(pos),
   get raceTime() { return raceTime; }, snapCamera, get projs() { return projs; }, get pulses() { return pulses; }, get hazards() { return hazards; }, get blasts() { return blasts; }, clearRace };
 export type { Hero };
