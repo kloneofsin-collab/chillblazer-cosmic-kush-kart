@@ -11,6 +11,8 @@ export interface ArenaPillar {
   h: number;
   kind: "neon" | "donutCore" | "mushroom" | "treeWall" | "tiki" | "umbrella" | "bastion" | "altar";
   color?: number;
+  /** 1 = Level-1-only obstacle (deck support column); karts/projectiles on Level 2 pass over it */
+  level?: 1 | 2;
 }
 
 export interface ArenaRamp {
@@ -25,18 +27,37 @@ export interface ArenaRamp {
   launchVy: number;
 }
 
+export interface ArenaDeck {
+  kind: "ring" | "rect";
+  y: number;
+  r0?: number; r1?: number;
+  x0?: number; x1?: number; z0?: number; z1?: number;
+}
+
+export interface ClimbRamp {
+  x: number; z: number;
+  /** unit direction from the low end toward the high (deck) end */
+  dx: number; dz: number;
+  halfW: number; len: number;
+  y0: number; y1: number;
+}
+
 export interface ArenaItemBox {
   mesh: THREE.Mesh;
   x: number;
   z: number;
   respawn: number;
   baseY: number;
+  /** floor height the box floats above (0 on Level 1, deck height on Level 2) */
+  floorY: number;
+  level: 1 | 2;
 }
 
 export interface BattleArenaDef {
   id: BattleArenaId;
   name: string;
   tag: string;
+  levels: 1 | 2;
   vibe: string;
   accent: string;
   music: Genre;
@@ -57,7 +78,10 @@ export interface BattleArenaDef {
   };
   pillars: ArenaPillar[];
   ramps: ArenaRamp[];
-  itemSpawns: [number, number][];
+  /** [x, z] or [x, z, level] (level 2 = on the upper deck) */
+  itemSpawns: ([number, number] | [number, number, number])[];
+  decks: ArenaDeck[];
+  climbs: ClimbRamp[];
   spawns: { x: number; z: number; yaw: number }[];
 }
 
@@ -75,21 +99,25 @@ function ringSpawns(r: number, count = 6, angleOffset = 0): { x: number; z: numb
   return out;
 }
 
+export const DECK_Y = 7.0;
+const DECK_T = 1.0;
+
 export const BATTLE_ARENAS: BattleArenaDef[] = [
   {
     id: "battle_donut",
     name: "Cosmic Donut Stadium",
     tag: "NEON COLOSSEUM",
-    vibe: "Orbital rings, 4 radial ramps & glowing grandstands",
+    levels: 2,
+    vibe: "Upper neon ring deck, 4 drive-up ramps & grandstands",
     accent: "#00f0ff",
     music: "grandprix",
     shape: "circle",
-    radius: 64,
-    halfX: 64,
-    halfZ: 64,
-    cornerR: 64,
+    radius: 112,
+    halfX: 112,
+    halfZ: 112,
+    cornerR: 112,
     fog: 0x160530,
-    fogDensity: 0.0022,
+    fogDensity: 0.0014,
     hemi: [0xff77ff, 0x1a0066],
     exposure: 1.18,
     sky: {
@@ -99,40 +127,56 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
       nebBelow: 1, stars: 0.992, sunDir: [0.2, 0.35, -0.9],
     },
     pillars: [
-      { x: 0, z: 0, r: 9.5, h: 12, kind: "donutCore", color: 0x00f0ff },
-      { x: 26, z: 26, r: 4.5, h: 9, kind: "neon", color: 0xff2bd6 },
-      { x: -26, z: 26, r: 4.5, h: 9, kind: "neon", color: 0x39ff14 },
-      { x: 26, z: -26, r: 4.5, h: 9, kind: "neon", color: 0x39ff14 },
-      { x: -26, z: -26, r: 4.5, h: 9, kind: "neon", color: 0xff2bd6 },
+      { x: 0, z: 0, r: 13, h: 16, kind: "donutCore", color: 0x00f0ff },
+      { x: 44, z: 44, r: 6, h: 11, kind: "neon", color: 0xff2bd6 },
+      { x: -44, z: 44, r: 6, h: 11, kind: "neon", color: 0x39ff14 },
+      { x: 44, z: -44, r: 6, h: 11, kind: "neon", color: 0x39ff14 },
+      { x: -44, z: -44, r: 6, h: 11, kind: "neon", color: 0xff2bd6 },
+      { x: 67.2, z: 67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
+      { x: -67.2, z: 67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
+      { x: 67.2, z: -67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
+      { x: -67.2, z: -67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
     ],
     ramps: [
-      { x: 0, z: -21, dx: 0, dz: -1, halfW: 5.5, len: 10, height: 2.4, launchVy: 16.5 },
-      { x: 0, z: 21, dx: 0, dz: 1, halfW: 5.5, len: 10, height: 2.4, launchVy: 16.5 },
-      { x: 21, z: 0, dx: 1, dz: 0, halfW: 5.5, len: 10, height: 2.4, launchVy: 16.5 },
-      { x: -21, z: 0, dx: -1, dz: 0, halfW: 5.5, len: 10, height: 2.4, launchVy: 16.5 },
+      { x: 31, z: 31, dx: -0.7071, dz: -0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+      { x: -31, z: 31, dx: 0.7071, dz: -0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+      { x: 31, z: -31, dx: -0.7071, dz: 0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+      { x: -31, z: -31, dx: 0.7071, dz: 0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+    ],
+    decks: [
+      { kind: "ring", y: DECK_Y, r0: 80, r1: 112 },
+    ],
+    climbs: [
+      { x: 66, z: 0, dx: 1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
+      { x: -66, z: 0, dx: -1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
+      { x: 0, z: 66, dx: 0, dz: 1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
+      { x: 0, z: -66, dx: 0, dz: -1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
     ],
     itemSpawns: [
-      [14, 0], [-14, 0], [0, 14], [0, -14],
-      [38, 0], [-38, 0], [0, 38], [0, -38],
-      [36, 36], [-36, 36], [36, -36], [-36, -36],
-      [18, 18], [-18, 18], [18, -18], [-18, -18],
+      [20, 0], [-20, 0], [0, 20], [0, -20],
+      [58, 22], [-58, 22], [58, -22], [-58, -22],
+      [66, 26], [-66, 26], [66, -26], [-66, -26],
+      [26, 66], [-26, 66], [26, -66], [-26, -66],
+      [95, 0, 2], [-95, 0, 2], [0, 95, 2], [0, -95, 2],
+      [67.2, 67.2, 2], [-67.2, 67.2, 2], [67.2, -67.2, 2], [-67.2, -67.2, 2],
     ],
-    spawns: ringSpawns(46, 6, Math.PI / 6),
+    spawns: ringSpawns(70, 6, Math.PI / 6),
   },
   {
     id: "battle_haunted",
     name: "Haunted Mushroom Courtyard",
     tag: "TRIPPY FOREST",
-    vibe: "Drive-through hollow tree, giant shrooms & wisps",
+    levels: 1,
+    vibe: "Huge hollow-tree crossroad, giant shroom groves & wisps",
     accent: "#d84bff",
     music: "haunted",
     shape: "circle",
-    radius: 65,
-    halfX: 65,
-    halfZ: 65,
-    cornerR: 65,
+    radius: 115,
+    halfX: 115,
+    halfZ: 115,
+    cornerR: 115,
     fog: 0x160728,
-    fogDensity: 0.0034,
+    fogDensity: 0.0022,
     hemi: [0xd84bff, 0x123a18],
     exposure: 1.12,
     sky: {
@@ -142,46 +186,54 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
       nebBelow: 0.5, stars: 0.994, sunDir: [-0.35, 0.42, -0.84],
     },
     pillars: [
-      // Hollow tree center crossroad side walls (wide 15m drive-through tunnel along Z axis)
-      { x: -10.5, z: -5, r: 3.6, h: 16, kind: "treeWall", color: 0x3a204a },
-      { x: -10.5, z: 5, r: 3.6, h: 16, kind: "treeWall", color: 0x3a204a },
-      { x: 10.5, z: -5, r: 3.6, h: 16, kind: "treeWall", color: 0x3a204a },
-      { x: 10.5, z: 5, r: 3.6, h: 16, kind: "treeWall", color: 0x3a204a },
-      // 4 psychedelic giant mushroom cover clusters
-      { x: 30, z: 24, r: 5.0, h: 10, kind: "mushroom", color: 0xff2bd6 },
-      { x: -30, z: 24, r: 5.0, h: 10, kind: "mushroom", color: 0x39ff14 },
-      { x: 30, z: -24, r: 5.0, h: 10, kind: "mushroom", color: 0x00f0ff },
-      { x: -30, z: -24, r: 5.0, h: 10, kind: "mushroom", color: 0xff66ff },
+      { x: -17, z: -8, r: 5.2, h: 24, kind: "treeWall", color: 0x3a204a },
+      { x: -17, z: 8, r: 5.2, h: 24, kind: "treeWall", color: 0x3a204a },
+      { x: 17, z: -8, r: 5.2, h: 24, kind: "treeWall", color: 0x3a204a },
+      { x: 17, z: 8, r: 5.2, h: 24, kind: "treeWall", color: 0x3a204a },
+      { x: 52, z: 40, r: 7.5, h: 14, kind: "mushroom", color: 0xff2bd6 },
+      { x: -52, z: 40, r: 7.5, h: 14, kind: "mushroom", color: 0x39ff14 },
+      { x: 52, z: -40, r: 7.5, h: 14, kind: "mushroom", color: 0x00f0ff },
+      { x: -52, z: -40, r: 7.5, h: 14, kind: "mushroom", color: 0xff66ff },
+      { x: 80, z: 6, r: 6, h: 12, kind: "mushroom", color: 0xff66ff },
+      { x: -80, z: -6, r: 6, h: 12, kind: "mushroom", color: 0xff2bd6 },
+      { x: 8, z: 84, r: 6, h: 12, kind: "mushroom", color: 0x39ff14 },
+      { x: -8, z: -84, r: 6, h: 12, kind: "mushroom", color: 0x00f0ff },
     ],
     ramps: [
-      { x: 0, z: -32, dx: 0, dz: 1, halfW: 5.8, len: 10, height: 2.3, launchVy: 16.0 },
-      { x: 0, z: 32, dx: 0, dz: -1, halfW: 5.8, len: 10, height: 2.3, launchVy: 16.0 },
-      { x: -34, z: 0, dx: 1, dz: 0, halfW: 5.2, len: 9.5, height: 2.2, launchVy: 15.5 },
-      { x: 34, z: 0, dx: -1, dz: 0, halfW: 5.2, len: 9.5, height: 2.2, launchVy: 15.5 },
+      { x: 0, z: -50, dx: 0, dz: 1, halfW: 7, len: 13, height: 2.6, launchVy: 17 },
+      { x: 0, z: 50, dx: 0, dz: -1, halfW: 7, len: 13, height: 2.6, launchVy: 17 },
+      { x: -56, z: 0, dx: 1, dz: 0, halfW: 6.5, len: 12, height: 2.5, launchVy: 16.5 },
+      { x: 56, z: 0, dx: -1, dz: 0, halfW: 6.5, len: 12, height: 2.5, launchVy: 16.5 },
+      { x: 62, z: 62, dx: -0.7071, dz: -0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 16.5 },
+      { x: -62, z: -62, dx: 0.7071, dz: 0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 16.5 },
     ],
+    decks: [],
+    climbs: [],
     itemSpawns: [
-      [0, 0], [0, -16], [0, 16],
-      [22, 0], [-22, 0], [44, 0], [-44, 0],
-      [0, -45], [0, 45],
-      [28, 40], [-28, 40], [28, -40], [-28, -40],
-      [42, 22], [-42, -22],
+      [0, 0], [0, -26], [0, 26],
+      [34, 0], [-34, 0], [78, 0], [-78, 0],
+      [0, 62], [0, -62], [0, 98], [0, -98],
+      [46, 70], [-46, 70], [46, -70], [-46, -70],
+      [74, 44], [-74, 44], [74, -44], [-74, -44],
+      [96, 30], [-96, -30], [40, -98], [-40, 98],
     ],
-    spawns: ringSpawns(48, 6, 0),
+    spawns: ringSpawns(86, 6, 0),
   },
   {
     id: "battle_beach",
     name: "Sunset Tiki Pier",
     tag: "TROPICAL ARENA",
-    vibe: "Boardwalk cross-lanes, tiki totems & turquoise surf",
+    levels: 1,
+    vibe: "Long boardwalk cross-lanes, tiki totems & turquoise surf",
     accent: "#ffae00",
     music: "island",
     shape: "roundedRect",
-    radius: 64,
-    halfX: 60,
-    halfZ: 60,
-    cornerR: 15,
+    radius: 110,
+    halfX: 110,
+    halfZ: 110,
+    cornerR: 24,
     fog: 0x4a2a58,
-    fogDensity: 0.0016,
+    fogDensity: 0.0011,
     hemi: [0xffd08a, 0x0e6b7a],
     exposure: 1.2,
     sky: {
@@ -191,43 +243,51 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
       nebBelow: 0, stars: 0.999, sunDir: [0.25, 0.22, -0.94],
     },
     pillars: [
-      { x: 24, z: 24, r: 4.2, h: 11, kind: "tiki", color: 0x39ff14 },
-      { x: -24, z: 24, r: 4.2, h: 11, kind: "tiki", color: 0x00f0ff },
-      { x: 24, z: -24, r: 4.2, h: 11, kind: "tiki", color: 0xffae00 },
-      { x: -24, z: -24, r: 4.2, h: 11, kind: "tiki", color: 0xff4ea8 },
-      { x: 43, z: 43, r: 3.4, h: 6.5, kind: "umbrella", color: 0xff3b7a },
-      { x: -43, z: 43, r: 3.4, h: 6.5, kind: "umbrella", color: 0x00e5ff },
-      { x: 43, z: -43, r: 3.4, h: 6.5, kind: "umbrella", color: 0xffd000 },
-      { x: -43, z: -43, r: 3.4, h: 6.5, kind: "umbrella", color: 0x39ff14 },
+      { x: 42, z: 42, r: 5.5, h: 14, kind: "tiki", color: 0x39ff14 },
+      { x: -42, z: 42, r: 5.5, h: 14, kind: "tiki", color: 0x00f0ff },
+      { x: 42, z: -42, r: 5.5, h: 14, kind: "tiki", color: 0xffae00 },
+      { x: -42, z: -42, r: 5.5, h: 14, kind: "tiki", color: 0xff4ea8 },
+      { x: 80, z: 80, r: 4.4, h: 8, kind: "umbrella", color: 0xff3b7a },
+      { x: -80, z: 80, r: 4.4, h: 8, kind: "umbrella", color: 0x00e5ff },
+      { x: 80, z: -80, r: 4.4, h: 8, kind: "umbrella", color: 0xffd000 },
+      { x: -80, z: -80, r: 4.4, h: 8, kind: "umbrella", color: 0x39ff14 },
+      { x: 84, z: 0, r: 4.2, h: 8, kind: "umbrella", color: 0x00e5ff },
+      { x: -84, z: 0, r: 4.2, h: 8, kind: "umbrella", color: 0xffd000 },
     ],
     ramps: [
-      { x: 0, z: -18, dx: 0, dz: 1, halfW: 5.5, len: 10, height: 2.3, launchVy: 16.0 },
-      { x: 0, z: 18, dx: 0, dz: -1, halfW: 5.5, len: 10, height: 2.3, launchVy: 16.0 },
-      { x: -18, z: 0, dx: 1, dz: 0, halfW: 5.5, len: 10, height: 2.3, launchVy: 16.0 },
-      { x: 18, z: 0, dx: -1, dz: 0, halfW: 5.5, len: 10, height: 2.3, launchVy: 16.0 },
+      { x: 0, z: -34, dx: 0, dz: 1, halfW: 7, len: 13, height: 2.6, launchVy: 17 },
+      { x: 0, z: 34, dx: 0, dz: -1, halfW: 7, len: 13, height: 2.6, launchVy: 17 },
+      { x: -34, z: 0, dx: 1, dz: 0, halfW: 7, len: 13, height: 2.6, launchVy: 17 },
+      { x: 34, z: 0, dx: -1, dz: 0, halfW: 7, len: 13, height: 2.6, launchVy: 17 },
+      { x: 66, z: -66, dx: -0.7071, dz: 0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 16.5 },
+      { x: -66, z: 66, dx: 0.7071, dz: -0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 16.5 },
     ],
+    decks: [],
+    climbs: [],
     itemSpawns: [
-      [0, 0], [34, 0], [-34, 0], [0, 34], [0, -34],
-      [44, 16], [-44, 16], [44, -16], [-44, -16],
-      [16, 44], [-16, 44], [16, -44], [-16, -44],
-      [0, -48], [0, 48],
+      [0, 0], [60, 0], [-60, 0], [0, 60], [0, -60],
+      [0, 92], [0, -92], [96, 22], [-96, 22], [96, -22], [-96, -22],
+      [22, 96], [-22, 96], [22, -96], [-22, -96],
+      [62, 62], [-62, 62], [62, -62], [-62, -62],
+      [84, 40], [-84, -40], [40, -84], [-40, 84],
     ],
-    spawns: ringSpawns(44, 6, Math.PI / 6),
+    spawns: ringSpawns(80, 6, Math.PI / 6),
   },
   {
     id: "battle_volcano",
     name: "Lava Fortress Arena",
     tag: "MAGMA CITADEL",
-    vibe: "Obsidian bastions, lava moats & erupting peaks",
+    levels: 2,
+    vibe: "Upper stone cross-bridge & bastion walkways over magma courtyard",
     accent: "#ff4800",
     music: "volcano",
     shape: "roundedRect",
-    radius: 64,
-    halfX: 60,
-    halfZ: 60,
-    cornerR: 12,
+    radius: 110,
+    halfX: 110,
+    halfZ: 110,
+    cornerR: 20,
     fog: 0x260806,
-    fogDensity: 0.0028,
+    fogDensity: 0.0018,
     hemi: [0xff6a22, 0x380804],
     exposure: 1.15,
     sky: {
@@ -237,25 +297,52 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
       nebBelow: 0.4, stars: 0.996, sunDir: [-0.3, 0.25, -0.92],
     },
     pillars: [
-      { x: 0, z: 0, r: 7.2, h: 6.5, kind: "altar", color: 0xff4800 },
-      { x: 28, z: 28, r: 5.5, h: 12, kind: "bastion", color: 0xff5500 },
-      { x: -28, z: 28, r: 5.5, h: 12, kind: "bastion", color: 0xff5500 },
-      { x: 28, z: -28, r: 5.5, h: 12, kind: "bastion", color: 0xff5500 },
-      { x: -28, z: -28, r: 5.5, h: 12, kind: "bastion", color: 0xff5500 },
+      { x: 36, z: 0, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: -36, z: 0, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: 0, z: 36, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: 0, z: -36, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: 72, z: 40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: -72, z: 40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: 72, z: -40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: -72, z: -40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
+      { x: 46, z: 46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
+      { x: -46, z: 46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
+      { x: 46, z: -46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
+      { x: -46, z: -46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
     ],
     ramps: [
-      { x: 0, z: -26, dx: 0, dz: 1, halfW: 5.8, len: 10.5, height: 2.5, launchVy: 17.0 },
-      { x: 0, z: 26, dx: 0, dz: -1, halfW: 5.8, len: 10.5, height: 2.5, launchVy: 17.0 },
-      { x: -26, z: 0, dx: 1, dz: 0, halfW: 5.8, len: 10.5, height: 2.5, launchVy: 17.0 },
-      { x: 26, z: 0, dx: -1, dz: 0, halfW: 5.8, len: 10.5, height: 2.5, launchVy: 17.0 },
+      { x: 58, z: 58, dx: -0.7071, dz: -0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+      { x: -58, z: 58, dx: 0.7071, dz: -0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+      { x: 58, z: -58, dx: -0.7071, dz: 0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+      { x: -58, z: -58, dx: 0.7071, dz: 0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+    ],
+    decks: [
+      { kind: "rect", y: DECK_Y, x0: -84, x1: 84, z0: -12, z1: 12 },
+      { kind: "rect", y: DECK_Y, x0: -12, x1: 12, z0: -84, z1: 84 },
+      { kind: "rect", y: DECK_Y, x0: 66, x1: 104, z0: 66, z1: 104 },
+      { kind: "rect", y: DECK_Y, x0: -104, x1: -66, z0: 66, z1: 104 },
+      { kind: "rect", y: DECK_Y, x0: 66, x1: 104, z0: -104, z1: -66 },
+      { kind: "rect", y: DECK_Y, x0: -104, x1: -66, z0: -104, z1: -66 },
+      { kind: "rect", y: DECK_Y, x0: 66, x1: 84, z0: 12, z1: 66 },
+      { kind: "rect", y: DECK_Y, x0: 66, x1: 84, z0: -66, z1: -12 },
+      { kind: "rect", y: DECK_Y, x0: -84, x1: -66, z0: 12, z1: 66 },
+      { kind: "rect", y: DECK_Y, x0: -84, x1: -66, z0: -66, z1: -12 },
+    ],
+    climbs: [
+      { x: 0, z: -98, dx: 0, dz: 1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
+      { x: 0, z: 98, dx: 0, dz: -1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
+      { x: -98, z: 0, dx: 1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
+      { x: 98, z: 0, dx: -1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
     ],
     itemSpawns: [
-      [14, 0], [-14, 0], [0, 14], [0, -14],
-      [44, 0], [-44, 0], [0, 44], [0, -44],
-      [44, 44], [-44, 44], [44, -44], [-44, -44],
-      [16, 26], [-16, -26], [-16, 26], [16, -26],
+      [24, 24], [-24, 24], [24, -24], [-24, -24],
+      [70, 0, 1], [-70, 0, 1], [0, 70, 1], [0, -70, 1],
+      [90, 30], [-90, 30], [90, -30], [-90, -30],
+      [30, 90], [-30, 90], [30, -90], [-30, -90],
+      [0, 0, 2], [56, 0, 2], [-56, 0, 2], [0, 56, 2], [0, -56, 2],
+      [85, 85, 2], [-85, 85, 2], [85, -85, 2], [-85, -85, 2],
     ],
-    spawns: ringSpawns(46, 6, 0),
+    spawns: ringSpawns(84, 6, Math.PI / 4 + Math.PI / 12),
   },
 ];
 
@@ -343,7 +430,7 @@ function makeFloorTexture(id: BattleArenaId): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.repeat.set(5, 5);
+  tex.repeat.set(9, 9);
   return tex;
 }
 
@@ -458,12 +545,124 @@ export class BattleArena {
     });
     const wireGeo = new THREE.EdgesGeometry(boxGeo);
     const wireMat = new THREE.LineBasicMaterial({ color: 0xffd700 });
-    for (const [x, z] of D.itemSpawns) {
+    for (const sp of D.itemSpawns) {
+      const [x, z] = sp;
+      const level: 1 | 2 = sp.length > 2 && sp[2] === 2 ? 2 : 1;
+      const floorY = level === 2 ? DECK_Y : 0;
       const m = new THREE.Mesh(boxGeo, boxMat);
-      m.position.set(x, 1.9, z);
+      m.position.set(x, floorY + 1.9, z);
       m.add(new THREE.LineSegments(wireGeo, wireMat));
       G.add(m);
-      this.itemBoxes.push({ mesh: m, x, z, respawn: 0, baseY: 1.9 });
+      this.itemBoxes.push({ mesh: m, x, z, respawn: 0, baseY: floorY + 1.9, floorY, level });
+    }
+
+    this.buildUpperLevel();
+  }
+
+  /** Elevated Level 2 decks, support columns, guardrails and wide drive-up ramps. */
+  private buildUpperLevel() {
+    const D = this.def, G = this.group;
+    if (!D.decks.length) return;
+    const acc = new THREE.Color(D.accent);
+    const deckMat = D.id === "battle_volcano"
+      ? new THREE.MeshStandardMaterial({ color: 0x3a2c38, roughness: 0.8, metalness: 0.25 })
+      : new THREE.MeshStandardMaterial({ color: 0x24104a, emissive: 0x1a0a3a, roughness: 0.35, metalness: 0.55 });
+    const sideMat = D.id === "battle_volcano"
+      ? new THREE.MeshStandardMaterial({ color: 0x1e161e, roughness: 0.9 })
+      : new THREE.MeshStandardMaterial({ color: 0x160830, emissive: 0x220a44, roughness: 0.5, metalness: 0.4 });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: acc });
+    const railMat = new THREE.MeshBasicMaterial({ color: D.id === "battle_volcano" ? 0xff8a00 : 0xff2bd6 });
+
+    for (const d of D.decks) {
+      if (d.kind === "ring") {
+        const r0 = d.r0!, r1 = d.r1!;
+        const slab = new THREE.Mesh(new THREE.CylinderGeometry(r1, r1, DECK_T, 96, 1, false), [sideMat, deckMat, sideMat]);
+        // hollow it: use a lathe-free approach -> ring extrusion
+        slab.geometry.dispose();
+        const shape = new THREE.Shape();
+        shape.absarc(0, 0, r1, 0, Math.PI * 2, false);
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, r0, 0, Math.PI * 2, true);
+        shape.holes.push(hole);
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: DECK_T, bevelEnabled: false, curveSegments: 64 });
+        geo.rotateX(Math.PI / 2); // extrude along -Y after rotation; top ends at 0
+        const ring = new THREE.Mesh(geo, [deckMat, sideMat]);
+        ring.position.y = d.y;
+        G.add(ring);
+        // glowing inner drop-off edge + outer guardrail
+        const inner = new THREE.Mesh(new THREE.TorusGeometry(r0 + 0.2, 0.28, 8, 128), edgeMat);
+        inner.rotation.x = Math.PI / 2; inner.position.y = d.y + 0.1; G.add(inner);
+        const rail = new THREE.Mesh(new THREE.TorusGeometry(r1 - 1.2, 0.3, 8, 128), railMat);
+        rail.rotation.x = Math.PI / 2; rail.position.y = d.y + 1.6; G.add(rail);
+        const rail2 = new THREE.Mesh(new THREE.TorusGeometry(r1 - 1.2, 0.18, 6, 128), edgeMat);
+        rail2.rotation.x = Math.PI / 2; rail2.position.y = d.y + 0.8; G.add(rail2);
+        // neon strips on the underside so Level 1 reads the deck above
+        const under = new THREE.Mesh(new THREE.TorusGeometry((r0 + r1) / 2, 0.25, 6, 128), railMat);
+        under.rotation.x = Math.PI / 2; under.position.y = d.y - DECK_T - 0.1; G.add(under);
+      } else {
+        const w = d.x1! - d.x0!, l = d.z1! - d.z0!;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(w, DECK_T, l), [sideMat, sideMat, deckMat, sideMat, sideMat, sideMat]);
+        box.position.set((d.x0! + d.x1!) / 2, d.y - DECK_T / 2, (d.z0! + d.z1!) / 2);
+        G.add(box);
+      }
+    }
+
+    if (D.id === "battle_volcano") {
+      // glowing edge strips along every exposed bridge edge (drop-off markers) + support columns
+      const edges = new THREE.MeshBasicMaterial({ color: 0xff7a00 });
+      const strip = (x: number, z: number, w: number, l: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, l), edges); m.position.set(x, DECK_Y + 0.1, z); G.add(m); };
+      // X bridge edges (z = ±12) except where Z bridge crosses
+      for (const sz of [-1, 1]) {
+        strip(-48, sz * 11.8, 72, 0.5);
+        strip(48, sz * 11.8, 72, 0.5);
+      }
+      for (const sx of [-1, 1]) {
+        strip(sx * 11.8, -48, 0.5, 72);
+        strip(sx * 11.8, 48, 0.5, 72);
+      }
+      // connector walkway edges
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        strip(sx * 66.2, sz * 39, 0.5, 54);
+        strip(sx * 39, sz * 66.2, 54, 0.5);
+      }
+      const colMat = new THREE.MeshStandardMaterial({ color: 0x261d26, roughness: 0.8, metalness: 0.3 });
+      for (const p of D.pillars.filter(p => p.level === 1)) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.8, p.r, DECK_Y - DECK_T, 8), colMat);
+        col.position.set(p.x, (DECK_Y - DECK_T) / 2, p.z);
+        G.add(col);
+      }
+    } else {
+      const colMat = new THREE.MeshStandardMaterial({ color: 0x1c0a3a, emissive: 0x220a55, roughness: 0.4, metalness: 0.5 });
+      for (const p of D.pillars.filter(p => p.level === 1)) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.8, p.r, DECK_Y - DECK_T, 10), colMat);
+        col.position.set(p.x, (DECK_Y - DECK_T) / 2, p.z);
+        G.add(col);
+      }
+    }
+
+    // wide drive-up ramps
+    const rampTop = new THREE.MeshStandardMaterial({ map: this.tex(makeRampTexture(D.accent)), emissive: acc, emissiveIntensity: 0.3, roughness: 0.45 });
+    for (const c of D.climbs) {
+      const grp = new THREE.Group();
+      const sh = new THREE.Shape();
+      sh.moveTo(-c.len / 2, 0);
+      sh.lineTo(c.len / 2, 0);
+      sh.lineTo(c.len / 2, c.y1);
+      sh.lineTo(-c.len / 2, c.y0);
+      sh.closePath();
+      const wedge = new THREE.ExtrudeGeometry(sh, { depth: c.halfW * 2, bevelEnabled: false });
+      wedge.translate(0, 0, -c.halfW);
+      wedge.rotateY(-Math.PI / 2);
+      grp.add(new THREE.Mesh(wedge, sideMat));
+      const slopeLen = Math.hypot(c.len, c.y1 - c.y0);
+      const slopeAng = Math.atan2(c.y1 - c.y0, c.len);
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(c.halfW * 1.96, slopeLen), rampTop);
+      top.rotation.x = -Math.PI / 2 - slopeAng;
+      top.position.set(0, (c.y0 + c.y1) / 2 + 0.06, 0);
+      grp.add(top);
+      grp.position.set(c.x, 0, c.z);
+      grp.rotation.y = Math.atan2(c.dx, c.dz);
+      G.add(grp);
     }
   }
 
@@ -565,9 +764,9 @@ export class BattleArena {
     runeBand.position.y = 1.4;
     G.add(runeBand);
 
-    // Giant drive-through Hollow Tree Arch over the center crossroad (along Z axis, spanning x = -10.5 to +10.5)
+    // Giant drive-through Hollow Tree Arch over the center crossroad (along Z axis, spanning x = -17 to +17)
     const barkMat = new THREE.MeshStandardMaterial({ color: 0x331d3d, roughness: 0.95 });
-    const archGeo = new THREE.CylinderGeometry(11.5, 11.8, 18, 20, 1, true, 0, Math.PI);
+    const archGeo = new THREE.CylinderGeometry(18.5, 19, 30, 24, 1, true, 0, Math.PI);
     archGeo.rotateZ(Math.PI / 2);
     archGeo.rotateY(Math.PI / 2);
     const arch = new THREE.Mesh(archGeo, barkMat);
@@ -576,19 +775,19 @@ export class BattleArena {
     G.add(arch);
 
     // Glowing neon runes lining inside of the hollow tree arch
-    const glowArch = new THREE.Mesh(new THREE.TorusGeometry(10.6, 0.38, 8, 28, Math.PI), new THREE.MeshBasicMaterial({ color: 0xd84bff }));
-    glowArch.position.set(0, 0.4, -8.8);
+    const glowArch = new THREE.Mesh(new THREE.TorusGeometry(17.4, 0.5, 8, 32, Math.PI), new THREE.MeshBasicMaterial({ color: 0xd84bff }));
+    glowArch.position.set(0, 0.4, -14.8);
     G.add(glowArch);
     const glowArch2 = glowArch.clone();
-    glowArch2.position.set(0, 0.4, 8.8);
+    glowArch2.position.set(0, 0.4, 14.8);
     G.add(glowArch2);
 
     // Gnarled crown branches atop hollow tree
     const foliageMat = new THREE.MeshStandardMaterial({ color: 0x2a0f44, emissive: 0x39ff14, emissiveIntensity: 0.2, roughness: 0.8 });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const b = new THREE.Mesh(new THREE.ConeGeometry(4.5, 11, 7), foliageMat);
-      b.position.set(Math.cos(a) * 8, 15 + (i % 2) * 3, Math.sin(a) * 8);
+      const b = new THREE.Mesh(new THREE.ConeGeometry(6.5, 15, 7), foliageMat);
+      b.position.set(Math.cos(a) * 13, 23 + (i % 2) * 4, Math.sin(a) * 13);
       b.rotation.z = Math.cos(a) * 0.4;
       G.add(b);
     }
@@ -648,10 +847,10 @@ export class BattleArena {
     // Wooden boardwalk cross-lanes across the sandbar
     const bwTex = this.tex(makeBoardwalkTexture());
     const bwMat = new THREE.MeshStandardMaterial({ map: bwTex, roughness: 0.85 });
-    const laneZ = new THREE.Mesh(new THREE.PlaneGeometry(16, hz * 2 - 2), bwMat);
+    const laneZ = new THREE.Mesh(new THREE.PlaneGeometry(24, hz * 2 - 2), bwMat);
     laneZ.rotation.x = -Math.PI / 2; laneZ.position.y = 0.04;
     G.add(laneZ);
-    const laneX = new THREE.Mesh(new THREE.PlaneGeometry(hx * 2 - 2, 16), bwMat);
+    const laneX = new THREE.Mesh(new THREE.PlaneGeometry(hx * 2 - 2, 24), bwMat);
     laneX.rotation.x = -Math.PI / 2; laneX.position.y = 0.05;
     G.add(laneX);
 
@@ -675,7 +874,7 @@ export class BattleArena {
     }
 
     // Perimeter torch posts
-    for (let i = -50; i <= 50; i += 25) {
+    for (let i = -100; i <= 100; i += 25) {
       for (const [px, pz] of [[i, -hz - 0.8], [i, hz + 0.8], [-hx - 0.8, i], [hx + 0.8, i]]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 5.2, 8), woodMat);
         post.position.set(px, 2.6, pz);
@@ -690,7 +889,7 @@ export class BattleArena {
     const sandMat = new THREE.MeshStandardMaterial({ color: 0xe6bf74, roughness: 0.9 });
     const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x22aa33, roughness: 0.7 });
     const islands: [number, number, number][] = [
-      [-105, -85, 22], [110, -90, 26], [-115, 95, 24], [105, 100, 20], [0, -135, 32],
+      [-185, -150, 26], [190, -160, 30], [-195, 165, 28], [185, 175, 24], [0, -215, 36],
     ];
     for (const [ix, iz, ir] of islands) {
       const isl = new THREE.Mesh(new THREE.CylinderGeometry(ir * 0.65, ir, 4, 14), sandMat);
@@ -760,7 +959,7 @@ export class BattleArena {
     // Iron fire braziers along the fortress rim
     const ironMat = new THREE.MeshStandardMaterial({ color: 0x332b36, metalness: 0.7, roughness: 0.4 });
     const fireMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
-    for (let i = -48; i <= 48; i += 32) {
+    for (let i = -96; i <= 96; i += 32) {
       for (const [bx, bz] of [[i, -hz - 1.2], [i, hz + 1.2], [-hx - 1.2, i], [hx + 1.2, i]]) {
         const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 0.9, 2.2, 8), ironMat);
         bowl.position.set(bx, 4.9, bz);
@@ -774,7 +973,7 @@ export class BattleArena {
     // Jagged erupting volcano peaks around the horizon
     const volMat = new THREE.MeshStandardMaterial({ color: 0x1d1218, roughness: 0.95 });
     const peakPos: [number, number, number, number][] = [
-      [-125, -110, 52, 75], [130, -105, 58, 88], [-135, 115, 50, 72], [120, 120, 55, 80], [0, -150, 65, 96], [0, 155, 60, 82],
+      [-215, -190, 60, 90], [220, -185, 66, 104], [-225, 200, 58, 86], [210, 205, 64, 96], [0, -240, 74, 112], [0, 245, 68, 98],
     ];
     for (const [vx, vz, vr, vh] of peakPos) {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(vr, vh, 10, 1, false), volMat);
@@ -789,7 +988,7 @@ export class BattleArena {
     const emberGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
     for (let i = 0; i < 20; i++) {
       const em = new THREE.Mesh(emberGeo, fireMat);
-      const ex = (Math.random() - 0.5) * 140, ez = (Math.random() - 0.5) * 140;
+      const ex = (Math.random() - 0.5) * 240, ez = (Math.random() - 0.5) * 240;
       const ph = Math.random() * 20;
       G.add(em);
       this.anims.push(t => {
@@ -973,10 +1172,47 @@ export class BattleArena {
     }
   }
 
-  /** Push out of interior cover pillars. */
-  resolvePillars(x: number, z: number, radius: number): { x: number; z: number; hit: boolean; nx: number; nz: number } {
+  deckCovers(d: ArenaDeck, x: number, z: number): boolean {
+    if (d.kind === "ring") { const r = Math.hypot(x, z); return r >= d.r0! && r <= d.r1! + 0.5; }
+    return x >= d.x0! && x <= d.x1! && z >= d.z0! && z <= d.z1!;
+  }
+
+  /** Height-aware floor support. Upper decks only support when currentY >= deckY - 1.5 (below that you are on Level 1 underneath). */
+  getArenaFloorY(x: number, z: number, currentY: number): number {
+    let best = 0;
+    for (const r of this.def.ramps) {
+      const rx = x - r.x, rz = z - r.z;
+      const along = rx * r.dx + rz * r.dz;
+      const across = rx * (-r.dz) + rz * r.dx;
+      if (Math.abs(across) <= r.halfW + 0.6 && along >= -r.len / 2 && along <= r.len / 2 + 0.3) {
+        const h = THREE.MathUtils.clamp((along + r.len / 2) / r.len, 0, 1) * r.height;
+        if (currentY >= h - 1.2) best = Math.max(best, h);
+      }
+    }
+    for (const c of this.def.climbs) {
+      const rx = x - c.x, rz = z - c.z;
+      const along = rx * c.dx + rz * c.dz;
+      const across = rx * (-c.dz) + rz * c.dx;
+      if (Math.abs(across) <= c.halfW + 0.3 && along >= -c.len / 2 && along <= c.len / 2 + 0.6) {
+        const h = c.y0 + THREE.MathUtils.clamp((along + c.len / 2) / c.len, 0, 1) * (c.y1 - c.y0);
+        if (currentY >= h - 1.6) best = Math.max(best, h);
+      }
+    }
+    for (const d of this.def.decks) {
+      if (currentY >= d.y - 1.5 && this.deckCovers(d, x, z)) best = Math.max(best, d.y);
+    }
+    return best;
+  }
+
+  /** 2 if standing on the upper deck, else 1. */
+  levelAt(y: number): 1 | 2 { return this.def.decks.length && y >= DECK_Y - 1.5 ? 2 : 1; }
+
+  /** Push out of interior cover pillars (Level-1-only columns are skipped for karts up on Level 2). */
+  resolvePillars(x: number, z: number, radius: number, currentY = 0): { x: number; z: number; hit: boolean; nx: number; nz: number } {
     let cx = x, cz = z, hit = false, nx = 0, nz = 0;
+    const upper = this.levelAt(currentY) === 2;
     for (const p of this.def.pillars) {
+      if (p.level === 1 && upper) continue;
       const dx = cx - p.x, dz = cz - p.z;
       const minD = p.r + radius;
       const d2 = dx * dx + dz * dz;
@@ -1043,6 +1279,34 @@ export class BattleArena {
   }
 }
 
+/** Draw Level 2 decks (lighter accent fill) + drive-up ramps on a 2D map. */
+function drawDeckShapes(g: CanvasRenderingContext2D, def: BattleArenaDef, mx: (x: number) => number, mz: (z: number) => number, sc: number) {
+  if (!def.decks.length) return;
+  g.save();
+  g.fillStyle = def.accent + "55";
+  g.strokeStyle = "#ffffffcc";
+  g.lineWidth = 1.5;
+  for (const d of def.decks) {
+    g.beginPath();
+    if (d.kind === "ring") {
+      g.arc(mx(0), mz(0), d.r1! * sc, 0, Math.PI * 2);
+      g.arc(mx(0), mz(0), d.r0! * sc, 0, Math.PI * 2, true);
+    } else {
+      g.rect(mx(d.x0!), mz(d.z0!), (d.x1! - d.x0!) * sc, (d.z1! - d.z0!) * sc);
+    }
+    g.fill(); g.stroke();
+  }
+  g.fillStyle = "rgba(255,255,255,0.55)";
+  for (const c of def.climbs) {
+    g.save();
+    g.translate(mx(c.x), mz(c.z));
+    g.rotate(Math.atan2(c.dz, c.dx));
+    g.fillRect(-c.len * sc * 0.5, -c.halfW * sc * 0.5, c.len * sc, c.halfW * sc);
+    g.restore();
+  }
+  g.restore();
+}
+
 /** Draw a stylized arena map preview on a 160x100 canvas (for Setup cards). */
 export function drawArenaPreview(cvs: HTMLCanvasElement, def: BattleArenaDef) {
   const g = cvs.getContext("2d")!;
@@ -1070,6 +1334,7 @@ export function drawArenaPreview(cvs: HTMLCanvasElement, def: BattleArenaDef) {
   }
   g.shadowBlur = 0;
 
+  drawDeckShapes(g, def, (x: number) => cx + x * sc, (z: number) => cy + z * sc, sc);
   // Ramps
   g.fillStyle = "#ffffffaa";
   for (const rm of def.ramps) {
@@ -1116,6 +1381,7 @@ export function buildArenaMinimapBase(cvs: HTMLCanvasElement, def: BattleArenaDe
   g.lineWidth = 2;
   g.beginPath(); g.moveTo(30, 150); g.lineTo(270, 150); g.moveTo(150, 30); g.lineTo(150, 270); g.stroke();
 
+  drawDeckShapes(g, def, mx, mz, scale);
   // Ramps
   g.fillStyle = "rgba(255,255,255,0.35)";
   for (const rm of def.ramps) {

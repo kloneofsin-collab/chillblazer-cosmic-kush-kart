@@ -54,3 +54,9 @@ npm run build    # static bundle in dist/
 **🏆 Circuit (4 tracks):** race all 4 tracks of a cup; GP points 10/7/5/3/2/1 per race (ties: best finish, then total time).
 **🏁 Single Race:** pick any of the 12 tracks.
 After the final race, the top 3 karts drive up onto a 3D neon Victory Stage (gold/silver/bronze podiums, trophy, fireworks).
+
+## Battle Mode
+- 6 karts, 3 balloons each, last kart standing wins.
+- 4 big arenas (~220–230 m across): **Cosmic Donut Stadium** and **Lava Fortress Arena** have **2 levels** (an elevated ring / stone cross-bridge and bastions reached by wide drive-up ramps; you can drive underneath on Level 1 and fall off open edges). **Haunted Mushroom Courtyard** and **Sunset Tiki Pier** are huge **1 level** arenas.
+- Balloons are puffy, glossy green weed-leaf balloons with a hero-tinted glowing rim, tied knots and bobbing strings.
+- **420 Ultimate** and **Pipe Torpedo** are locked in Battle Mode (still available in Circuit / Single Race).

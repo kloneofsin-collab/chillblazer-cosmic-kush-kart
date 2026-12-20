@@ -286,3 +286,8 @@ body.short #mixer .mx-ico { width: 38px; height: 38px; font-size: 19px; }
 body.short #setup-top .pills .pill b { font-size: clamp(11px, calc(var(--vh, 1vh) * 3.0), 15px); }
 body.short #setup-top .pills .pill small { font-size: clamp(7px, calc(var(--vh, 1vh) * 1.5), 9px); letter-spacing: 1px; }
 #hud.battle-hud #hud-track { top: calc(max(6px, env(safe-area-inset-top)) + clamp(58px, calc(var(--vw, 1vw) * 7.4), 76px)); }
+
+/* battle v2: level badges + weed-leaf balloon HUD icons */
+.tag.lvl { margin-left: 4px; background: #ffffff; color: #0a0016; }
+.tag.lvl.two { background: #ffd700; }
+.leaf-balloon { display: inline-block; height: 1.15em; width: auto; vertical-align: -0.2em; margin: 0 1px; filter: drop-shadow(0 0 4px #39ff14); }

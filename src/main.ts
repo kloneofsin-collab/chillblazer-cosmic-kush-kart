@@ -148,7 +148,7 @@ function buildSelect() {
       const el = document.createElement("div"); el.className = "tcard" + (i === battleIdx ? " sel" : ""); el.style.setProperty("--acc", ad.accent);
       const cvs = document.createElement("canvas"); cvs.width = 160; cvs.height = 100; drawArenaPreview(cvs, ad);
       el.appendChild(cvs);
-      const info = document.createElement("div"); info.className = "tinfo"; info.innerHTML = '<div class="tn">' + ad.name + '</div><span class="tag">' + ad.tag + '</span><div class="tv">' + ad.vibe + '</div>'; el.appendChild(info);
+      const info = document.createElement("div"); info.className = "tinfo"; info.innerHTML = '<div class="tn">' + ad.name + '</div><span class="tag">' + ad.tag + '</span><span class="tag lvl' + (ad.levels === 2 ? " two" : "") + '">' + ad.levels + (ad.levels === 2 ? " LEVELS" : " LEVEL") + '</span><div class="tv">' + ad.vibe + '</div>'; el.appendChild(info);
       el.onclick = () => { battleIdx = i; sfx.got(); buildSelect(); };
       el.ondblclick = () => startSetupRace();
       tc.appendChild(el);
@@ -316,6 +316,15 @@ function clearRace() {
   for (const p of pulses) { freeObj(p.ring); freeObj(p.dome); }
   karts = []; hazards = []; projs = []; blasts = []; pulses = [];
 }
+/** crisp green weed-leaf balloon HUD icon (matches the 3D weed-leaf balloons) */
+const LEAF_BALLOON_ICON = '<svg class="leaf-balloon" viewBox="0 0 40 48" aria-label="weed-leaf balloon">'
+  + '<path d="M20 40 C19 43 21 45 20 48" stroke="#ffffff" stroke-width="1.3" fill="none" opacity=".85"/>'
+  + '<path d="M20 36.5 L17.6 40 L22.4 40 Z" fill="#1fbf12"/>'
+  + '<path d="M20 2 C22.2 7 22.6 12 21.4 17.5 C24 12.5 27.4 9.4 31.5 7.6 C29.6 12.4 27 16.2 22.8 19.6 C27.6 17.2 32.2 16.8 37 18.6 C32.8 21.8 28.6 23.2 23.2 23.4 C27 25.4 29.2 28.2 30.4 32 C26.4 30.4 23.4 28 21 24.6 L20.6 34.5 L19.4 34.5 L19 24.6 C16.6 28 13.6 30.4 9.6 32 C10.8 28.2 13 25.4 16.8 23.4 C11.4 23.2 7.2 21.8 3 18.6 C7.8 16.8 12.4 17.2 17.2 19.6 C13 16.2 10.4 12.4 8.5 7.6 C12.6 9.4 16 12.5 18.6 17.5 C17.4 12 17.8 7 20 2 Z" fill="url(#lbg)" stroke="#d8ffb0" stroke-width="1.1" stroke-linejoin="round"/>'
+  + '<path d="M20 6 L20 33 M20 20 L31 18.8 M20 20 L9 18.8 M20 18 L28.5 9.5 M20 18 L11.5 9.5" stroke="#0c6b08" stroke-width="0.9" opacity=".7" fill="none"/>'
+  + '<ellipse cx="16.5" cy="10" rx="1.6" ry="3.2" fill="#ffffff" opacity=".55" transform="rotate(18 16.5 10)"/>'
+  + '<defs><linearGradient id="lbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9dff5a"/><stop offset=".55" stop-color="#39ff14"/><stop offset="1" stop-color="#149c08"/></linearGradient></defs>'
+  + '</svg>';
 function fmtBattleTime(sec: number) {
   const s = Math.max(0, Math.ceil(sec));
   const m = Math.floor(s / 60), r = s % 60;
@@ -324,7 +333,7 @@ function fmtBattleTime(sec: number) {
 function updateBattleHud() {
   if (!battle) return;
   const p = battle.player;
-  const bStr = p.balloons > 0 ? "🎈".repeat(p.balloons) : "💀";
+  const bStr = p.balloons > 0 ? LEAF_BALLOON_ICON.repeat(p.balloons) : "💀";
   setText("hud-pos", bStr);
   setText("hud-lap", battle.aliveCount + "<small>/6</small>");
   setText("hud-time", fmtBattleTime(battle.timeLeft));

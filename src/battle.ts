@@ -1,13 +1,16 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { HEROES, WEAPONS, weaponInfo, type Hero, type WeaponId } from "./data";
 import { CLASSES } from "./tracks";
 import { makeKart, type Kart, type Particles } from "./kart";
-import { BattleArena, BATTLE_ARENAS, buildArenaMinimapBase } from "./battle-arenas";
+import { BattleArena, BATTLE_ARENAS, buildArenaMinimapBase, DECK_Y } from "./battle-arenas";
 import { leafCanvas } from "./track";
 import { sfx, engine } from "./audio";
 
 export const BATTLE_DURATION = 120; // 2:00 countdown
 const BALLOON_COUNT = 3;
+/** items that can appear in the Battle item roulette (420 Ultimate & Pipe Torpedo are banned in Battle Mode) */
+const BATTLE_ROULETTE: WeaponId[] = ["dabs", "joint", "bomb", "bazooka", "paper", "indica", "roach", "sativa"];
 const ITEM_RESPAWN = 4.5;
 const INVULN_TIME = 2.2;
 const ULT_TIME = 5.5;
@@ -29,12 +32,14 @@ export interface BattleKart extends Kart {
   aiGoalZ: number;
   aiAvoid: number;
   smokeTrail: number;
+  airborne: boolean;
 }
 
 interface ArenaHazard {
   kind: "dab" | "smoke";
   x: number;
   z: number;
+  y: number;
   r: number;
   life: number;
   age: number;
@@ -69,6 +74,7 @@ interface ArenaPulse {
   owner: BattleKart;
   x: number;
   z: number;
+  y: number;
   t: number;
   hit: Set<BattleKart>;
   ring: THREE.Mesh;
@@ -107,42 +113,105 @@ function getLeafTex() {
   return sharedLeafTex;
 }
 
+/** One serrated leaflet: pointed tip, bulging middle, narrow base, saw-tooth edges. */
+function leafletShape(len: number, wid: number): THREE.Shape {
+  const sh = new THREE.Shape();
+  const side = (sign: number) => {
+    const pts: [number, number][] = [];
+    const N = 26;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N; // 0 base -> 1 tip
+      const prof = Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.04)), 0.75) * (1 - t * 0.15);
+      const tooth = 1;
+      pts.push([sign * wid * prof * tooth, t * len]);
+    }
+    return pts;
+  };
+  const L = side(1), R = side(-1);
+  sh.moveTo(0, 0);
+  for (const [x, y] of L) sh.lineTo(x, y);
+  sh.lineTo(0, len);
+  for (const [x, y] of R.reverse()) sh.lineTo(x, y);
+  sh.lineTo(0, 0);
+  return sh;
+}
+const LEAFLETS = [
+  { a: 0, len: 1.45, w: 0.27 },
+  { a: 0.5, len: 1.28, w: 0.25 }, { a: -0.5, len: 1.28, w: 0.25 },
+  { a: 1.02, len: 1.0, w: 0.23 }, { a: -1.02, len: 1.0, w: 0.23 },
+  { a: 1.55, len: 0.68, w: 0.2 }, { a: -1.55, len: 0.68, w: 0.2 },
+];
+let leafBalloonGeo: THREE.BufferGeometry | null = null;
+let veinGeo: THREE.BufferGeometry | null = null;
+function getLeafBalloonGeo() {
+  if (!leafBalloonGeo) {
+    const parts: THREE.BufferGeometry[] = [];
+    const veins: number[] = [];
+    for (const f of LEAFLETS) {
+      const g = new THREE.ExtrudeGeometry(leafletShape(f.len, f.w), { depth: 0.22, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.05, bevelSegments: 6, curveSegments: 8 });
+      g.translate(0, 0.12, -0.1);
+      g.rotateZ(-f.a);
+      parts.push(g.index ? g.toNonIndexed() : g);
+      const sx = Math.sin(f.a), cy = Math.cos(f.a);
+      veins.push(sx * 0.1, 0.12 + cy * 0.1, 0.3, sx * f.len * 0.9, 0.12 + cy * f.len * 0.9, 0.3);
+    }
+    leafBalloonGeo = mergeGeometries(parts, false)!;
+    leafBalloonGeo.computeVertexNormals();
+    veinGeo = new THREE.BufferGeometry();
+    veinGeo.setAttribute("position", new THREE.Float32BufferAttribute(veins, 3));
+  }
+  return leafBalloonGeo;
+}
+
 function makeBalloonGroup(colHex: number): THREE.Group {
   const g = new THREE.Group();
-  // Tether string from anchor (0,0,0) up to balloon base
-  const stringGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.55, 5);
-  stringGeo.translate(0, 0.775, 0);
-  const stringMesh = new THREE.Mesh(stringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }));
+  // Curved tether string from anchor (0,0,0) up to the knot
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.22, 0.8, 0.05), new THREE.Vector3(0, 1.55, 0));
+  const stringMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.028, 5, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
   g.add(stringMesh);
 
-  // Balloon body (slightly elongated sphere)
-  const bMat = new THREE.MeshStandardMaterial({
+  // Puffy glossy foil / mylar weed-leaf balloon
+  const bMat = new THREE.MeshPhysicalMaterial({ // hero-tinted glowing rim / knot
     color: colHex,
     emissive: colHex,
-    emissiveIntensity: 0.55,
-    roughness: 0.15,
-    metalness: 0.15,
+    emissiveIntensity: 0.32,
+    roughness: 0.14,
+    metalness: 0.45,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    reflectivity: 0.9,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.96,
   });
-  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.56, 14, 12), bMat);
-  orb.scale.set(0.95, 1.15, 0.95);
-  orb.position.y = 2.08;
-  g.add(orb);
+  const rimMat = bMat;
+  const bMat2 = new THREE.MeshPhysicalMaterial({
+    color: 0x3fe01c, emissive: 0x1d8a0c, emissiveIntensity: 0.35,
+    roughness: 0.16, metalness: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.05,
+  });
+  const rim = new THREE.Mesh(getLeafBalloonGeo(), rimMat);
+  rim.position.set(0, 1.72, -0.06);
+  rim.scale.set(1.15 * 1.07, 1.15 * 1.07, 1.0);
+  g.add(rim);
+  const leaf = new THREE.Mesh(getLeafBalloonGeo(), bMat2);
+  leaf.position.y = 1.72;
+  leaf.scale.set(1.15, 1.15, 1.25);
+  g.add(leaf);
 
-  // Glowing cosmic leaf emblem on front/back of balloon
-  const badgeMat = new THREE.MeshBasicMaterial({ map: getLeafTex(), transparent: true, side: THREE.DoubleSide });
-  const b1 = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), badgeMat);
-  b1.position.set(0, 2.08, 0.54);
-  const b2 = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), badgeMat);
-  b2.position.set(0, 2.08, -0.54);
-  b2.rotation.y = Math.PI;
-  g.add(b1, b2);
+  // darker leaflet veins
+  const veins = new THREE.LineSegments(veinGeo!, new THREE.LineBasicMaterial({ color: 0x0b5a06, transparent: true, opacity: 0.75 }));
+  veins.position.copy(leaf.position);
+  veins.scale.copy(leaf.scale);
+  g.add(veins);
 
-  // Knot at base
-  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.22, 6), bMat);
-  knot.position.y = 1.46;
+  // little tied balloon knot at the stem
+  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 7), bMat);
+  knot.rotation.x = Math.PI;
+  knot.position.y = 1.5;
   g.add(knot);
+  const knot2 = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.2, 7), bMat2);
+  knot2.rotation.x = Math.PI;
+  knot2.position.set(0, 1.5, 0.03);
+  g.add(knot2);
 
   g.userData.color = colHex;
   return g;
@@ -286,6 +355,7 @@ export class BattleMatch {
         aiGoalZ: 0,
         aiAvoid: 0,
         smokeTrail: 0,
+        airborne: false,
         ult: 0, ultMesh: null, blazed: 0, blazeAura: null, steerHist: [], surge: 0, scorch: 0, scorchMesh: null,
       });
 
@@ -306,20 +376,18 @@ export class BattleMatch {
   }
 
   rollBattleItem(k: BattleKart): WeaponId {
-    const lowBalloons = k.balloons <= 1;
+    // Battle Mode ban: 420 Ultimate and Pipe Torpedo never roll here (they stay available in Race Mode).
+    void k;
     const weights: [WeaponId, number][] = [
       ["bazooka", 22],
       ["bomb", 20],
       ["roach", 18],
-      ["torpedo", 14],
       ["indica", 14],
       ["dabs", 12],
       ["joint", 10],
       ["sativa", 12],
       ["paper", 8],
     ];
-    if (lowBalloons) weights.push(["420", 22]);
-    else weights.push(["420", 4]);
     let r = Math.random() * weights.reduce((a, b) => a + b[1], 0);
     for (const [id, w] of weights) {
       r -= w;
@@ -342,6 +410,7 @@ export class BattleMatch {
   useItem(k: BattleKart) {
     const id = k.item;
     if (!id || k.eliminated) return;
+    if ((id as string) === "420" || (id as string) === "torpedo") { k.item = null; if (k.isPlayer) this.cb.setItemHud(null, false); return; }
     k.item = null;
     if (k.isPlayer) this.cb.setItemHud(null, false);
     const fxX = Math.sin(k.yaw), fxZ = -Math.cos(k.yaw);
@@ -357,9 +426,9 @@ export class BattleMatch {
           const pud = new THREE.Mesh(new THREE.CircleGeometry(r, 18), goldMat);
           pud.rotation.x = -Math.PI / 2;
           g.add(pud);
-          g.position.set(hx, 0.1, hz);
+          g.position.set(hx, k.jumpY + 0.1, hz);
           this.scene.add(g);
-          this.hazards.push({ kind: "dab", x: hx, z: hz, r, life: 24, age: 0, owner: k, mesh: g });
+          this.hazards.push({ kind: "dab", x: hx, z: hz, y: k.jumpY, r, life: 24, age: 0, owner: k, mesh: g });
         }
         if (near) sfx.drop();
         break;
@@ -377,11 +446,11 @@ export class BattleMatch {
         tip.position.z = 0.95;
         g.add(cyl, tip);
         const sx = k.x + fxX * 3.0, sz = k.z + fxZ * 3.0;
-        g.position.set(sx, 1.5, sz);
+        g.position.set(sx, k.jumpY + 1.5, sz);
         this.scene.add(g);
         const spd = Math.max(k.speed + 24, 46);
         this.projs.push({
-          kind: "bomb", x: sx, y: 1.5, z: sz, vx: fxX * spd, vy: 9.5, vz: fxZ * spd,
+          kind: "bomb", x: sx, y: k.jumpY + 1.5, z: sz, vx: fxX * spd, vy: 9.5, vz: fxZ * spd,
           speed: spd, life: 3.6, bounces: 3, owner: k, mesh: g,
         });
         if (near) sfx.fire();
@@ -395,11 +464,11 @@ export class BattleMatch {
         cone.rotation.x = Math.PI / 2; cone.position.z = 1.4;
         g.add(tube, cone);
         const sx = k.x + fxX * 3.2, sz = k.z + fxZ * 3.2;
-        g.position.set(sx, 1.1, sz);
+        g.position.set(sx, k.jumpY + 1.1, sz);
         this.scene.add(g);
         const spd = Math.max(k.speed + 44, 72);
         this.projs.push({
-          kind: "rocket", x: sx, y: 1.1, z: sz, vx: fxX * spd, vy: 0, vz: fxZ * spd,
+          kind: "rocket", x: sx, y: k.jumpY + 1.1, z: sz, vx: fxX * spd, vy: 0, vz: fxZ * spd,
           speed: spd, life: 3.4, bounces: 1, owner: k, mesh: g,
         });
         if (near) sfx.fire();
@@ -414,11 +483,11 @@ export class BattleMatch {
         nose.position.z = 1.2;
         g.add(body, nose);
         const sx = k.x + fxX * 3.2, sz = k.z + fxZ * 3.2;
-        g.position.set(sx, 1.2, sz);
+        g.position.set(sx, k.jumpY + 1.2, sz);
         this.scene.add(g);
         const spd = 62;
         this.projs.push({
-          kind: "torpedo", x: sx, y: 1.2, z: sz, vx: fxX * spd, vy: 0, vz: fxZ * spd,
+          kind: "torpedo", x: sx, y: k.jumpY + 1.2, z: sz, vx: fxX * spd, vy: 0, vz: fxZ * spd,
           speed: spd, life: 5.5, bounces: 0, owner: k, target: tgt, mesh: g,
         });
         if (near) sfx.fire();
@@ -437,11 +506,11 @@ export class BattleMatch {
         spin.add(cyl, tip);
         g.userData.spin = spin;
         const sx = k.x + fxX * 3.0, sz = k.z + fxZ * 3.0;
-        g.position.set(sx, 1.1, sz);
+        g.position.set(sx, k.jumpY + 1.1, sz);
         this.scene.add(g);
         const spd = 68;
         this.projs.push({
-          kind: "roach", x: sx, y: 1.1, z: sz, vx: fxX * spd, vy: 0, vz: fxZ * spd,
+          kind: "roach", x: sx, y: k.jumpY + 1.1, z: sz, vx: fxX * spd, vy: 0, vz: fxZ * spd,
           speed: spd, life: 4.5, bounces: 0, owner: k, target: tgt, mesh: g,
         });
         if (near) sfx.roach();
@@ -453,14 +522,14 @@ export class BattleMatch {
           new THREE.MeshBasicMaterial({ color: 0xb026ff, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(k.x, 0.35, k.z);
+        ring.position.set(k.x, k.jumpY + 0.35, k.z);
         const dome = new THREE.Mesh(
           new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
           new THREE.MeshBasicMaterial({ color: 0xd84bff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
         );
-        dome.position.set(k.x, 0.1, k.z);
+        dome.position.set(k.x, k.jumpY + 0.1, k.z);
         this.scene.add(ring, dome);
-        this.pulses.push({ owner: k, x: k.x, z: k.z, t: 0, hit: new Set([k]), ring, dome });
+        this.pulses.push({ owner: k, x: k.x, z: k.z, y: k.jumpY, t: 0, hit: new Set([k]), ring, dome });
         if (near) sfx.pulse();
         if (k.isPlayer) this.shake = Math.max(this.shake, 0.6);
         break;
@@ -561,13 +630,14 @@ export class BattleMatch {
     return true;
   }
 
-  explode(x: number, z: number, radius: number, owner: BattleKart, direct?: BattleKart) {
-    const pos = new THREE.Vector3(x, 1.2, z);
+  explode(x: number, z: number, radius: number, owner: BattleKart, direct?: BattleKart, y?: number) {
+    const ey = y ?? this.arena.getArenaFloorY(x, z, owner.jumpY);
+    const pos = new THREE.Vector3(x, ey + 1.2, z);
     const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.85 }));
     sphere.position.copy(pos);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.0, 28), new THREE.MeshBasicMaterial({ color: 0xffd700, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(x, 0.25, z);
+    ring.position.set(x, ey + 0.25, z);
     this.scene.add(sphere, ring);
     this.blasts.push({ mesh: sphere, ring, t: 0, max: radius });
     for (let i = 0; i < 24; i++) {
@@ -579,7 +649,7 @@ export class BattleMatch {
     for (const k of this.karts) {
       if (k.eliminated || k === owner) continue;
       const dist = Math.hypot(k.x - x, k.z - z);
-      if (k === direct || dist <= radius + 1.6) {
+      if ((k === direct || dist <= radius + 1.6) && Math.abs(k.jumpY - ey) < 3.6) {
         this.damageKart(k, owner, "BLASTED!");
       }
     }
@@ -725,7 +795,7 @@ export class BattleMatch {
     }
 
     // Drift & mini-turbo
-    if (wantDrift && Math.abs(steerIn) > 0.2 && k.speed > 18 && k.jumpY <= 0.1 && k.spin <= 0) {
+    if (wantDrift && Math.abs(steerIn) > 0.2 && k.speed > 18 && !k.airborne && k.spin <= 0) {
       if (!k.drifting) { k.drifting = true; k.driftDir = Math.sign(steerIn); k.driftTime = 0; }
       k.driftTime += dt;
     } else if (k.drifting) {
@@ -779,7 +849,7 @@ export class BattleMatch {
       }
     }
 
-    const pilHit = this.arena.resolvePillars(k.x, k.z, 2.0);
+    const pilHit = this.arena.resolvePillars(k.x, k.z, 2.0, k.jumpY);
     k.x = pilHit.x; k.z = pilHit.z;
     if (pilHit.hit) {
       const dot = fx * pilHit.nx + fz * pilHit.nz;
@@ -792,32 +862,38 @@ export class BattleMatch {
       }
     }
 
-    // Jump ramps & airtime physics
-    const ramp = this.arena.sampleRamp(k.x, k.z, fx, fz);
-    if (k.jumpY > 0.01 || k.jumpVy > 0) {
+    // Height-aware floor support: Level 1 ground, jump ramps, drive-up ramps, Level 2 decks (drive-under aware)
+    const support = this.arena.getArenaFloorY(k.x, k.z, k.jumpY);
+    const jr = this.arena.sampleRamp(k.x, k.z, fx, fz);
+    if (k.airborne) {
       k.jumpVy -= 34 * dt;
       k.jumpY += k.jumpVy * dt;
       k.jumpPitch = THREE.MathUtils.clamp(-k.jumpVy * 0.025, -0.45, 0.35);
-      const floorY = ramp.onRamp ? ramp.y : 0;
-      if (k.jumpY <= floorY) {
-        k.jumpY = floorY;
+      const land = this.arena.getArenaFloorY(k.x, k.z, k.jumpY);
+      if (k.jumpVy <= 0 && k.jumpY <= land + 0.02) {
+        k.jumpY = land;
         k.jumpVy = 0;
         k.jumpPitch = 0;
+        k.airborne = false;
         k.boost = Math.max(k.boost, 0.55); // landing mini-boost!
         if (k.isPlayer) sfx.land();
       }
-    } else if (ramp.onRamp) {
-      k.jumpY = ramp.y;
-      k.jumpPitch = -0.24;
-      if (ramp.launch && k.speed > 16 && k.jumpCd <= 0) {
-        k.jumpVy = ramp.launchVy;
+    } else if (k.jumpY > support + 0.3) {
+      // drove or was knocked off an open deck edge: fall under gravity
+      k.airborne = true;
+      k.jumpVy = Math.min(k.jumpVy, 0);
+    } else {
+      const prevY = k.jumpY;
+      k.jumpY = support;
+      const slope = dt > 0 ? (support - prevY) / Math.max(0.001, Math.abs(k.speed) * dt) : 0;
+      k.jumpPitch = THREE.MathUtils.clamp(-slope * 0.8, -0.3, 0.3);
+      if (jr.onRamp && Math.abs(support - jr.y) < 0.05 && jr.launch && k.speed > 16 && k.jumpCd <= 0) {
+        k.jumpVy = jr.launchVy;
+        k.airborne = true;
         k.jumpCd = 0.7;
         k.boost = Math.max(k.boost, 0.5);
         if (k.isPlayer) sfx.jump();
       }
-    } else {
-      k.jumpY = 0;
-      k.jumpPitch *= Math.pow(0.05, dt);
     }
 
     // Rolled Joint smoke trail spawning
@@ -829,9 +905,9 @@ export class BattleMatch {
           new THREE.SphereGeometry(2.4, 10, 8),
           new THREE.MeshBasicMaterial({ color: 0xccffdd, transparent: true, opacity: 0.45 })
         );
-        m.position.set(sx, 1.3, sz);
+        m.position.set(sx, k.jumpY + 1.3, sz);
         this.scene.add(m);
-        this.hazards.push({ kind: "smoke", x: sx, z: sz, r: 2.8, life: 5.5, age: 0, owner: k, mesh: m });
+        this.hazards.push({ kind: "smoke", x: sx, z: sz, y: k.jumpY, r: 2.8, life: 5.5, age: 0, owner: k, mesh: m });
       }
     }
 
@@ -851,7 +927,7 @@ export class BattleMatch {
     // Item box pickup
     for (const b of this.arena.itemBoxes) {
       if (b.respawn > 0) continue;
-      if (Math.hypot(k.x - b.x, k.z - b.z) < 3.1 && k.jumpY < 3.5) {
+      if (Math.hypot(k.x - b.x, k.z - b.z) < 3.1 && Math.abs(k.jumpY - b.floorY) < 3.0) {
         b.respawn = ITEM_RESPAWN;
         const p = b.mesh.position;
         for (let i = 0; i < 16; i++) {
@@ -871,7 +947,7 @@ export class BattleMatch {
         this.rollTick -= dt;
         if (this.rollTick <= 0) {
           this.rollTick = 0.08;
-          this.cb.setItemHud(WEAPONS[Math.floor(Math.random() * WEAPONS.length)].id, true);
+          this.cb.setItemHud(BATTLE_ROULETTE[Math.floor(Math.random() * BATTLE_ROULETTE.length)], true);
           sfx.roll();
         }
       }
@@ -898,22 +974,25 @@ export class BattleMatch {
     let fire = false;
 
     const rival = this.nearestRival(k);
+    let aiTargetLevel = 0;
 
     if (!k.item && k.rolling <= 0) {
       // Hunt nearest available Item Box
-      let bestBox = null as { x: number; z: number } | null;
+      let bestBox = null as { x: number; z: number; level: 1 | 2 } | null;
       let bestD2 = Infinity;
       for (const b of this.arena.itemBoxes) {
         if (b.respawn > 0) continue;
         const d2 = (b.x - k.x) ** 2 + (b.z - k.z) ** 2;
         if (d2 < bestD2) { bestD2 = d2; bestBox = b; }
       }
+      aiTargetLevel = bestBox ? bestBox.level : 0;
       if (bestBox) { tx = bestBox.x; tz = bestBox.z; }
       else if (rival) { tx = rival.x; tz = rival.z; }
     } else if (rival) {
       // Hunt rival to attack!
       tx = rival.x;
       tz = rival.z;
+      aiTargetLevel = this.arena.levelAt(rival.jumpY);
       const dx = rival.x - k.x, dz = rival.z - k.z;
       const dist = Math.hypot(dx, dz);
       const fx = Math.sin(k.yaw), fz = -Math.cos(k.yaw);
@@ -928,13 +1007,39 @@ export class BattleMatch {
       }
     }
 
+    // Two-level arenas: route via a drive-up ramp when the goal is on the other level
+    const climbs = this.arena.def.climbs;
+    if (climbs.length && aiTargetLevel) {
+      const myLevel = this.arena.levelAt(k.jumpY);
+      if (myLevel !== aiTargetLevel) {
+        let best: { x: number; z: number } | null = null, bd = Infinity;
+        for (const c of climbs) {
+          // Level 1 -> go to the ramp's low end; Level 2 -> go to the ramp's top end and drive down
+          const end = myLevel === 1 ? -c.len / 2 - 5 : c.len / 2 + 3;
+          const ex = c.x + c.dx * end, ez = c.z + c.dz * end;
+          const d = Math.hypot(ex - k.x, ez - k.z);
+          if (d < bd) { bd = d; best = { x: ex, z: ez }; }
+        }
+        if (best) {
+          if (bd < 9) {
+            // on the ramp: aim straight along it
+            const c = climbs.reduce((a, b) => Math.hypot(a.x - k.x, a.z - k.z) < Math.hypot(b.x - k.x, b.z - k.z) ? a : b);
+            const dir = myLevel === 1 ? 1 : -1;
+            tx = k.x + c.dx * dir * 30; tz = k.z + c.dz * dir * 30;
+          } else { tx = best.x; tz = best.z; }
+        }
+      }
+    }
+
     // Steer toward (tx, tz) with simple pillar & wall repulsion
     let wantX = tx - k.x, wantZ = tz - k.z;
     const len = Math.hypot(wantX, wantZ) || 1;
     wantX /= len; wantZ /= len;
 
     // Avoid nearby pillars
+    const aiUpper = this.arena.levelAt(k.jumpY) === 2;
     for (const p of this.arena.def.pillars) {
+      if (p.level === 1 && aiUpper) continue;
       const dx = k.x - p.x, dz = k.z - p.z;
       const d = Math.hypot(dx, dz);
       const safe = p.r + 7.5;
@@ -994,7 +1099,7 @@ export class BattleMatch {
         ((h.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.45 * (h.life / 5.5));
       }
       for (const k of this.karts) {
-        if (k.eliminated || k.jumpY > 2.2) continue;
+        if (k.eliminated || k.jumpY > h.y + 2.2 || k.jumpY < h.y - 2.2) continue;
         if (k === h.owner && h.age < 1.2) continue;
         if (Math.hypot(k.x - h.x, k.z - h.z) < h.r + 1.4) {
           if (h.kind === "dab") {
@@ -1027,32 +1132,50 @@ export class BattleMatch {
         if (!p.target || p.target.eliminated) p.target = this.nearestRival(p.owner);
         if (p.target) {
           const dx = p.target.x - p.x, dz = p.target.z - p.z;
-          const d = Math.hypot(dx, dz) || 1;
+          const dy = p.target.jumpY + 1.1 - p.y;
+          const d = Math.hypot(dx, dy, dz) || 1;
           const turnRate = p.kind === "roach" ? 9.5 : 7.0;
-          p.vx += ((dx / d) * p.speed - p.vx) * Math.min(1, dt * turnRate);
-          p.vz += ((dz / d) * p.speed - p.vz) * Math.min(1, dt * turnRate);
-          const cur = Math.hypot(p.vx, p.vz) || 1;
+          const kf = Math.min(1, dt * turnRate);
+          p.vx += ((dx / d) * p.speed - p.vx) * kf;
+          p.vz += ((dz / d) * p.speed - p.vz) * kf;
+          p.vy += ((dy / d) * p.speed - p.vy) * kf;
+          const cur = Math.hypot(p.vx, p.vy, p.vz) || 1;
           p.vx = (p.vx / cur) * p.speed;
           p.vz = (p.vz / cur) * p.speed;
+          p.vy = (p.vy / cur) * p.speed;
         }
       }
 
       p.x += p.vx * dt;
       p.z += p.vz * dt;
+      const pFloor = this.arena.getArenaFloorY(p.x, p.z, p.y - 0.6);
       if (p.kind === "bomb") {
         p.vy -= 26 * dt;
         p.y += p.vy * dt;
-        if (p.y < 0.7) { p.y = 0.7; p.vy = Math.abs(p.vy) * 0.48; p.vx *= 0.85; p.vz *= 0.85; }
+        if (p.y < pFloor + 0.7) { p.y = pFloor + 0.7; p.vy = Math.abs(p.vy) * 0.48; p.vx *= 0.85; p.vz *= 0.85; }
+      } else if (p.kind === "rocket") {
+        p.y += p.vy * dt;
+        if (p.y > pFloor + 1.1) p.vy -= 22 * dt; // fly off a deck edge: drop toward the floor below
+        if (p.y < pFloor + 1.1) { p.y = pFloor + 1.1; p.vy = 0; }
+      } else {
+        p.y += p.vy * dt;
+        if (p.y < pFloor + 1.1) { p.y = pFloor + 1.1; if (p.vy < 0) p.vy = 0; }
       }
 
       // Arena wall & pillar bounce or explode
       const wHit = this.arena.clampToArena(p.x, p.z, 0.9);
-      const pHit = this.arena.resolvePillars(wHit.x, wHit.z, 0.9);
+      const pHit = this.arena.resolvePillars(wHit.x, wHit.z, 0.9, p.y - 0.6);
+      // Level 2 deck slab side: a Level-1 projectile flying into the side of an upper deck explodes / bounces
+      let deckHit = { hit: false, nx: 0, nz: 0 };
+      if (this.arena.def.decks.length && p.y > DECK_Y - 1.0 && p.y < DECK_Y + 0.4) {
+        const under = this.arena.def.decks.some(d => this.arena.deckCovers(d, p.x, p.z));
+        if (under && p.y < DECK_Y - 0.2) { deckHit = { hit: true, nx: -p.vx, nz: -p.vz }; const l = Math.hypot(p.vx, p.vz) || 1; deckHit.nx /= l; deckHit.nz /= l; }
+      }
       p.x = pHit.x; p.z = pHit.z;
-      const hitWall = wHit.hit || pHit.hit;
+      const hitWall = wHit.hit || pHit.hit || deckHit.hit;
       if (hitWall) {
-        const nx = pHit.hit ? pHit.nx : wHit.nx;
-        const nz = pHit.hit ? pHit.nz : wHit.nz;
+        const nx = pHit.hit ? pHit.nx : wHit.hit ? wHit.nx : deckHit.nx;
+        const nz = pHit.hit ? pHit.nz : wHit.hit ? wHit.nz : deckHit.nz;
         if (p.bounces > 0) {
           p.bounces--;
           const dot = p.vx * nx + p.vz * nz;
@@ -1060,7 +1183,7 @@ export class BattleMatch {
           p.vz -= 2 * dot * nz;
           sfx.bump();
         } else {
-          this.explode(p.x, p.z, p.kind === "bomb" ? 10 : 4.5, p.owner);
+          this.explode(p.x, p.z, p.kind === "bomb" ? 10 : 4.5, p.owner, undefined, p.y - 0.8);
           p.life = 0;
           continue;
         }
@@ -1069,14 +1192,14 @@ export class BattleMatch {
       // Kart collision
       for (const k of this.karts) {
         if (k === p.owner || k.eliminated) continue;
-        if (Math.hypot(k.x - p.x, k.z - p.z) < 2.9 && Math.abs(k.jumpY - p.y) < 3.2) {
+        if (Math.hypot(k.x - p.x, k.z - p.z) < 2.9 && Math.abs(k.jumpY + 1.0 - p.y) < 2.8) {
           if (p.kind === "roach") {
             this.damageKart(k, p.owner, "ROACH HIT!");
-            const q = new THREE.Vector3(k.x, 1.4, k.z);
+            const q = new THREE.Vector3(k.x, k.jumpY + 1.4, k.z);
             for (let i = 0; i < 16; i++) this.fx.emit(q, new THREE.Vector3().randomDirection().multiplyScalar(8), new THREE.Color(0xffffff), 0.7, 0.45, 0, 0.93, 4);
             sfx.scorch();
           } else {
-            this.explode(p.x, p.z, p.kind === "bomb" ? 10 : 5, p.owner, k);
+            this.explode(p.x, p.z, p.kind === "bomb" ? 10 : 5, p.owner, k, p.y - 0.8);
           }
           p.life = 0;
           break;
@@ -1084,7 +1207,7 @@ export class BattleMatch {
       }
 
       if (p.life <= 0 && p.kind === "bomb" && p.mesh.parent) {
-        this.explode(p.x, p.z, 10, p.owner);
+        this.explode(p.x, p.z, 10, p.owner, undefined, p.y - 0.6);
       }
 
       p.mesh.position.set(p.x, p.y, p.z);
@@ -1114,7 +1237,7 @@ export class BattleMatch {
 
       for (const k of this.karts) {
         if (pl.hit.has(k) || k.eliminated) continue;
-        if (Math.hypot(k.x - pl.x, k.z - pl.z) <= r + 1.5) {
+        if (Math.hypot(k.x - pl.x, k.z - pl.z) <= r + 1.5 && Math.abs(k.jumpY - pl.y) < 3.6) {
           pl.hit.add(k);
           k.blazed = BLAZE_TIME;
           this.damageKart(k, pl.owner, "INDICA PULSE!");
@@ -1147,6 +1270,12 @@ export class BattleMatch {
     const fx = Math.sin(k.yaw), fz = -Math.cos(k.yaw);
     k.fwd.set(fx, 0, fz);
     k.pos.set(k.x, 0.05 + k.jumpY, k.z);
+    {
+      const below = this.arena.getArenaFloorY(k.x, k.z, k.jumpY);
+      const air = Math.max(0, k.jumpY - below);
+      k.model.glow.position.y = 0.07 + below - k.jumpY;
+      (k.model.glow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(1 - air * 0.09, 0.28, 1) * 0.6;
+    }
 
     const root = k.model.root;
     root.position.copy(k.pos);
