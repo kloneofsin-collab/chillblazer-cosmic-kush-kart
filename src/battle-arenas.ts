@@ -123,7 +123,7 @@ function fortDecks(): ArenaDeck[] {
   ];
 }
 function fortClimbs(): ClimbRamp[] {
-  const O = FORT_C + FORT_H, L = 30;
+  const O = FORT_C + FORT_H, L = 44; // longer ramp keeps the slope gentle up to 16 m
   const cx = O + L / 2;
   return [
     { x: cx, z: FORT_C, dx: -1, dz: 0, halfW: 6.5, len: L, y0: 0, y1: DECK_Y },
@@ -155,7 +155,7 @@ function ringSpawns(r: number, count = 6, angleOffset = 0): { x: number; z: numb
   return out;
 }
 
-export const DECK_Y = 11.0;
+export const DECK_Y = 16.0; // raised so wooden bridges clear the Level-1 chase camera
 const DECK_T = 1.0;
 
 export const BATTLE_ARENAS: BattleArenaDef[] = [
