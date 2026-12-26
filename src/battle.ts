@@ -861,6 +861,19 @@ export class BattleMatch {
       }
     }
 
+    const blkHit = this.arena.resolveBlocks(k.x, k.z, 2.0, k.jumpY);
+    k.x = blkHit.x; k.z = blkHit.z;
+    if (blkHit.hit) {
+      const dot = fx * blkHit.nx + fz * blkHit.nz;
+      if (dot < 0) {
+        k.speed *= 0.78;
+        const rx = fx - 1.4 * dot * blkHit.nx;
+        const rz = fz - 1.4 * dot * blkHit.nz;
+        k.yaw = Math.atan2(rx, -rz);
+        if (k.isPlayer && Math.abs(dot) > 0.3) sfx.bump();
+      }
+    }
+
     const pilHit = this.arena.resolvePillars(k.x, k.z, 2.0, k.jumpY);
     k.x = pilHit.x; k.z = pilHit.z;
     if (pilHit.hit) {
@@ -1059,6 +1072,21 @@ export class BattleMatch {
         const w = (safe - d) / safe * 2.2;
         wantX += (dx / d) * w;
         wantZ += (dz / d) * w;
+      }
+    }
+
+    // Avoid solid fort blocks on Level 1
+    if (!aiUpper && this.arena.def.blocks) {
+      for (const b of this.arena.def.blocks) {
+        const qx = THREE.MathUtils.clamp(k.x, b.x0, b.x1), qz = THREE.MathUtils.clamp(k.z, b.z0, b.z1);
+        let dx = k.x - qx, dz = k.z - qz;
+        let d = Math.hypot(dx, dz);
+        if (d < 0.01) { dx = k.x - (b.x0 + b.x1) / 2; dz = k.z - (b.z0 + b.z1) / 2; d = Math.hypot(dx, dz) || 1; }
+        const safe = 12;
+        if (d < safe && !this.arena.onClimbRamp(k.x, k.z, 3)) {
+          const w = ((safe - d) / safe) * 2.6;
+          wantX += (dx / d) * w; wantZ += (dz / d) * w;
+        }
       }
     }
 

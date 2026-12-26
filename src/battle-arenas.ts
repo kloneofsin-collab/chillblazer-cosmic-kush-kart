@@ -34,6 +34,14 @@ export interface ArenaDeck {
   x0?: number; x1?: number; z0?: number; z1?: number;
 }
 
+export interface FortBlock {
+  x0: number; x1: number; z0: number; z1: number;
+  /** wall / trim color */
+  color: number;
+  /** rooftop pad color */
+  top: number;
+}
+
 export interface ClimbRamp {
   x: number; z: number;
   /** unit direction from the low end toward the high (deck) end */
@@ -82,7 +90,55 @@ export interface BattleArenaDef {
   itemSpawns: ([number, number] | [number, number, number])[];
   decks: ArenaDeck[];
   climbs: ClimbRamp[];
+  /** Solid ground-to-rooftop fort blocks (Block Fort style); Level-1 karts collide with their walls */
+  blocks?: FortBlock[];
   spawns: { x: number; z: number; yaw: number }[];
+}
+
+/** Block Fort layout shared by the two 2-level arenas: 4 solid blocks, 4 ramps, 4 wooden bridges. */
+const FORT_C = 40;      // block centre offset
+const FORT_H = 19;      // block half-size (38 x 38 m rooftops)
+const FORT_BW = 7;      // wooden bridge half-width (14 m)
+function fortBlocks(cols: [number, number][]): FortBlock[] {
+  const q: [number, number][] = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+  return q.map(([sx, sz], i) => ({
+    x0: sx * FORT_C - FORT_H, x1: sx * FORT_C + FORT_H,
+    z0: sz * FORT_C - FORT_H, z1: sz * FORT_C + FORT_H,
+    color: cols[i][0], top: cols[i][1],
+  }));
+}
+function fortDecks(): ArenaDeck[] {
+  const I = FORT_C - FORT_H, O = FORT_C + FORT_H;
+  return [
+    // rooftops
+    { kind: "rect", y: DECK_Y, x0: I, x1: O, z0: I, z1: O },
+    { kind: "rect", y: DECK_Y, x0: -O, x1: -I, z0: I, z1: O },
+    { kind: "rect", y: DECK_Y, x0: I, x1: O, z0: -O, z1: -I },
+    { kind: "rect", y: DECK_Y, x0: -O, x1: -I, z0: -O, z1: -I },
+    // wooden bridges (north, south, east, west)
+    { kind: "rect", y: DECK_Y, x0: -I, x1: I, z0: FORT_C - FORT_BW, z1: FORT_C + FORT_BW },
+    { kind: "rect", y: DECK_Y, x0: -I, x1: I, z0: -FORT_C - FORT_BW, z1: -FORT_C + FORT_BW },
+    { kind: "rect", y: DECK_Y, x0: FORT_C - FORT_BW, x1: FORT_C + FORT_BW, z0: -I, z1: I },
+    { kind: "rect", y: DECK_Y, x0: -FORT_C - FORT_BW, x1: -FORT_C + FORT_BW, z0: -I, z1: I },
+  ];
+}
+function fortClimbs(): ClimbRamp[] {
+  const O = FORT_C + FORT_H, L = 30;
+  const cx = O + L / 2;
+  return [
+    { x: cx, z: FORT_C, dx: -1, dz: 0, halfW: 6.5, len: L, y0: 0, y1: DECK_Y },
+    { x: cx, z: -FORT_C, dx: -1, dz: 0, halfW: 6.5, len: L, y0: 0, y1: DECK_Y },
+    { x: -cx, z: FORT_C, dx: 1, dz: 0, halfW: 6.5, len: L, y0: 0, y1: DECK_Y },
+    { x: -cx, z: -FORT_C, dx: 1, dz: 0, halfW: 6.5, len: L, y0: 0, y1: DECK_Y },
+  ];
+}
+function fortSpawns(): { x: number; z: number; yaw: number }[] {
+  // on the Level-1 cross lanes and perimeter, clear of blocks and ramps
+  return [
+    { x: 0, z: -80, yaw: 0 }, { x: 0, z: 80, yaw: Math.PI },
+    { x: -80, z: 0, yaw: Math.PI / 2 }, { x: 80, z: 0, yaw: -Math.PI / 2 },
+    { x: 0, z: -62, yaw: 0 }, { x: 0, z: 62, yaw: Math.PI },
+  ];
 }
 
 function ringSpawns(r: number, count = 6, angleOffset = 0): { x: number; z: number; yaw: number }[] {
@@ -99,7 +155,7 @@ function ringSpawns(r: number, count = 6, angleOffset = 0): { x: number; z: numb
   return out;
 }
 
-export const DECK_Y = 7.0;
+export const DECK_Y = 11.0;
 const DECK_T = 1.0;
 
 export const BATTLE_ARENAS: BattleArenaDef[] = [
@@ -108,7 +164,7 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
     name: "Cosmic Donut Stadium",
     tag: "NEON COLOSSEUM",
     levels: 2,
-    vibe: "Upper neon ring deck, 4 drive-up ramps & grandstands",
+    vibe: "Block Fort: 4 neon fort blocks, drive-up ramps & wooden bridges",
     accent: "#00f0ff",
     music: "grandprix",
     shape: "circle",
@@ -128,39 +184,24 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
     },
     pillars: [
       { x: 0, z: 0, r: 13, h: 16, kind: "donutCore", color: 0x00f0ff },
-      { x: 44, z: 44, r: 6, h: 11, kind: "neon", color: 0xff2bd6 },
-      { x: -44, z: 44, r: 6, h: 11, kind: "neon", color: 0x39ff14 },
-      { x: 44, z: -44, r: 6, h: 11, kind: "neon", color: 0x39ff14 },
-      { x: -44, z: -44, r: 6, h: 11, kind: "neon", color: 0xff2bd6 },
-      { x: 67.2, z: 67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
-      { x: -67.2, z: 67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
-      { x: 67.2, z: -67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
-      { x: -67.2, z: -67.2, r: 2.6, h: 6, kind: "neon", color: 0x00f0ff, level: 1 },
     ],
     ramps: [
-      { x: 31, z: 31, dx: -0.7071, dz: -0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
-      { x: -31, z: 31, dx: 0.7071, dz: -0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
-      { x: 31, z: -31, dx: -0.7071, dz: 0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
-      { x: -31, z: -31, dx: 0.7071, dz: 0.7071, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+      { x: 0, z: 84, dx: 0, dz: -1, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+      { x: 0, z: -84, dx: 0, dz: 1, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+      { x: 84, z: 0, dx: -1, dz: 0, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
+      { x: -84, z: 0, dx: 1, dz: 0, halfW: 6.5, len: 13, height: 2.8, launchVy: 17.5 },
     ],
-    decks: [
-      { kind: "ring", y: DECK_Y, r0: 80, r1: 112 },
-    ],
-    climbs: [
-      { x: 66, z: 0, dx: 1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-      { x: -66, z: 0, dx: -1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-      { x: 0, z: 66, dx: 0, dz: 1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-      { x: 0, z: -66, dx: 0, dz: -1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-    ],
+    blocks: fortBlocks([[0x1fd14a, 0x39ff14], [0x00b8e6, 0x00f0ff], [0x8a3ff0, 0xc060ff], [0xe6a000, 0xffc83a]]),
+    decks: fortDecks(),
+    climbs: fortClimbs(),
     itemSpawns: [
-      [20, 0], [-20, 0], [0, 20], [0, -20],
-      [58, 22], [-58, 22], [58, -22], [-58, -22],
-      [66, 26], [-66, 26], [66, -26], [-66, -26],
-      [26, 66], [-26, 66], [26, -66], [-26, -66],
-      [95, 0, 2], [-95, 0, 2], [0, 95, 2], [0, -95, 2],
-      [67.2, 67.2, 2], [-67.2, 67.2, 2], [67.2, -67.2, 2], [-67.2, -67.2, 2],
+      [0, 0], [0, 74], [0, -74], [74, 0], [-74, 0],
+      [82, 82], [-82, 82], [82, -82], [-82, -82],
+      [40, 40, 2], [-40, 40, 2], [40, -40, 2], [-40, -40, 2],
+      [48, 32, 2], [-48, 32, 2], [48, -32, 2], [-48, -32, 2],
+      [0, 40, 2], [0, -40, 2], [40, 0, 2], [-40, 0, 2],
     ],
-    spawns: ringSpawns(70, 6, Math.PI / 6),
+    spawns: fortSpawns(),
   },
   {
     id: "battle_haunted",
@@ -278,7 +319,7 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
     name: "Lava Fortress Arena",
     tag: "MAGMA CITADEL",
     levels: 2,
-    vibe: "Upper stone cross-bridge & bastion walkways over magma courtyard",
+    vibe: "Block Fort: 4 obsidian fortress blocks, drive-up ramps & wooden bridges",
     accent: "#ff4800",
     music: "volcano",
     shape: "roundedRect",
@@ -296,53 +337,24 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
       sun1: 0xff9933, sun2: 0xff2200, sunOn: 0.6,
       nebBelow: 0.4, stars: 0.996, sunDir: [-0.3, 0.25, -0.92],
     },
-    pillars: [
-      { x: 36, z: 0, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: -36, z: 0, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: 0, z: 36, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: 0, z: -36, r: 3.2, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: 72, z: 40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: -72, z: 40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: 72, z: -40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: -72, z: -40, r: 3, h: 6, kind: "bastion", color: 0xff5500, level: 1 },
-      { x: 46, z: 46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
-      { x: -46, z: 46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
-      { x: 46, z: -46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
-      { x: -46, z: -46, r: 6.5, h: 5.2, kind: "altar", color: 0xff4800 },
-    ],
+    pillars: [],
     ramps: [
-      { x: 58, z: 58, dx: -0.7071, dz: -0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
-      { x: -58, z: 58, dx: 0.7071, dz: -0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
-      { x: 58, z: -58, dx: -0.7071, dz: 0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
-      { x: -58, z: -58, dx: 0.7071, dz: 0.7071, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+      { x: 0, z: 84, dx: 0, dz: -1, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+      { x: 0, z: -84, dx: 0, dz: 1, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+      { x: 84, z: 0, dx: -1, dz: 0, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
+      { x: -84, z: 0, dx: 1, dz: 0, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
     ],
-    decks: [
-      { kind: "rect", y: DECK_Y, x0: -84, x1: 84, z0: -12, z1: 12 },
-      { kind: "rect", y: DECK_Y, x0: -12, x1: 12, z0: -84, z1: 84 },
-      { kind: "rect", y: DECK_Y, x0: 66, x1: 104, z0: 66, z1: 104 },
-      { kind: "rect", y: DECK_Y, x0: -104, x1: -66, z0: 66, z1: 104 },
-      { kind: "rect", y: DECK_Y, x0: 66, x1: 104, z0: -104, z1: -66 },
-      { kind: "rect", y: DECK_Y, x0: -104, x1: -66, z0: -104, z1: -66 },
-      { kind: "rect", y: DECK_Y, x0: 66, x1: 84, z0: 12, z1: 66 },
-      { kind: "rect", y: DECK_Y, x0: 66, x1: 84, z0: -66, z1: -12 },
-      { kind: "rect", y: DECK_Y, x0: -84, x1: -66, z0: 12, z1: 66 },
-      { kind: "rect", y: DECK_Y, x0: -84, x1: -66, z0: -66, z1: -12 },
-    ],
-    climbs: [
-      { x: 0, z: -98, dx: 0, dz: 1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-      { x: 0, z: 98, dx: 0, dz: -1, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-      { x: -98, z: 0, dx: 1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-      { x: 98, z: 0, dx: -1, dz: 0, halfW: 9, len: 28, y0: 0, y1: DECK_Y },
-    ],
+    blocks: fortBlocks([[0x2a2230, 0x3a2c38], [0x2a2230, 0x3a2c38], [0x2a2230, 0x3a2c38], [0x2a2230, 0x3a2c38]]),
+    decks: fortDecks(),
+    climbs: fortClimbs(),
     itemSpawns: [
-      [24, 24], [-24, 24], [24, -24], [-24, -24],
-      [70, 0, 1], [-70, 0, 1], [0, 70, 1], [0, -70, 1],
-      [90, 30], [-90, 30], [90, -30], [-90, -30],
-      [30, 90], [-30, 90], [30, -90], [-30, -90],
-      [0, 0, 2], [56, 0, 2], [-56, 0, 2], [0, 56, 2], [0, -56, 2],
-      [85, 85, 2], [-85, 85, 2], [85, -85, 2], [-85, -85, 2],
+      [0, 0], [0, 74], [0, -74], [74, 0], [-74, 0],
+      [82, 82], [-82, 82], [82, -82], [-82, -82],
+      [40, 40, 2], [-40, 40, 2], [40, -40, 2], [-40, -40, 2],
+      [48, 32, 2], [-48, 32, 2], [48, -32, 2], [-48, -32, 2],
+      [0, 40, 2], [0, -40, 2], [40, 0, 2], [-40, 0, 2],
     ],
-    spawns: ringSpawns(84, 6, Math.PI / 4 + Math.PI / 12),
+    spawns: fortSpawns(),
   },
 ];
 
@@ -559,148 +571,163 @@ export class BattleArena {
     this.buildUpperLevel();
   }
 
-  /** Elevated Level 2 decks, support columns, guardrails and wide drive-up ramps. */
+  /** Block Fort Level 2: 4 solid ground-to-rooftop blocks, 4 wide drive-up ramps, 4 wooden bridges. */
   private buildUpperLevel() {
     const D = this.def, G = this.group;
     if (!D.decks.length) return;
-    const acc = new THREE.Color(D.accent);
-    const deckMat = D.id === "battle_volcano"
-      ? new THREE.MeshStandardMaterial({ color: 0x3a2c38, roughness: 0.8, metalness: 0.25, side: THREE.DoubleSide })
-      : new THREE.MeshStandardMaterial({ color: 0x24104a, emissive: 0x1a0a3a, roughness: 0.35, metalness: 0.55, side: THREE.DoubleSide });
-    const sideMat = D.id === "battle_volcano"
-      ? new THREE.MeshStandardMaterial({ color: 0x1e161e, roughness: 0.9, side: THREE.DoubleSide })
-      : new THREE.MeshStandardMaterial({ color: 0x160830, emissive: 0x220a44, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide });
-    const edgeMat = new THREE.MeshBasicMaterial({ color: acc });
-    const railMat = new THREE.MeshBasicMaterial({ color: D.id === "battle_volcano" ? 0xff8a00 : 0xff2bd6 });
+    const lava = D.id === "battle_volcano";
+    const blocks = D.blocks ?? [];
 
-    for (const d of D.decks) {
-      if (d.kind === "ring") {
-        const r0 = d.r0!, r1 = d.r1!;
-        const slab = new THREE.Mesh(new THREE.CylinderGeometry(r1, r1, DECK_T, 96, 1, false), [sideMat, deckMat, sideMat]);
-        // hollow it: use a lathe-free approach -> ring extrusion
-        slab.geometry.dispose();
-        const shape = new THREE.Shape();
-        shape.absarc(0, 0, r1, 0, Math.PI * 2, false);
-        const hole = new THREE.Path();
-        hole.absarc(0, 0, r0, 0, Math.PI * 2, true);
-        shape.holes.push(hole);
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: DECK_T, bevelEnabled: false, curveSegments: 64 });
-        geo.rotateX(Math.PI / 2); // extrude along -Y after rotation; top ends at 0
-        const ring = new THREE.Mesh(geo, [deckMat, sideMat]);
-        ring.position.y = d.y;
-        G.add(ring);
-        // glowing inner drop-off edge + outer guardrail
-        const inner = new THREE.Mesh(new THREE.TorusGeometry(r0 + 0.2, 0.28, 8, 128), edgeMat);
-        inner.rotation.x = Math.PI / 2; inner.position.y = d.y + 0.1; G.add(inner);
-        const rail = new THREE.Mesh(new THREE.TorusGeometry(r1 - 1.2, 0.3, 8, 128), railMat);
-        rail.rotation.x = Math.PI / 2; rail.position.y = d.y + 1.6; G.add(rail);
-        const rail2 = new THREE.Mesh(new THREE.TorusGeometry(r1 - 1.2, 0.18, 6, 128), edgeMat);
-        rail2.rotation.x = Math.PI / 2; rail2.position.y = d.y + 0.8; G.add(rail2);
-        // neon strips on the underside so Level 1 reads the deck above
-        const under = new THREE.Mesh(new THREE.TorusGeometry((r0 + r1) / 2, 0.25, 6, 128), railMat);
-        under.rotation.x = Math.PI / 2; under.position.y = d.y - DECK_T - 0.1; G.add(under);
-      } else {
-        const w = d.x1! - d.x0!, l = d.z1! - d.z0!;
-        const box = new THREE.Mesh(new THREE.BoxGeometry(w, DECK_T, l), [sideMat, sideMat, deckMat, sideMat, sideMat, sideMat]);
-        box.position.set((d.x0! + d.x1!) / 2, d.y - DECK_T / 2, (d.z0! + d.z1!) / 2);
-        G.add(box);
+    // ---------- textures ----------
+    const [wc, wg] = cv(512, 512);
+    if (lava) {
+      wg.fillStyle = "#221a26"; wg.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 512; y += 64) {
+        const off = (y / 64) % 2 ? 64 : 0;
+        for (let x = -64; x < 512; x += 128) {
+          wg.fillStyle = ((x + y) / 64) % 3 === 0 ? "#2c2230" : "#261d2a";
+          wg.fillRect(x + off + 3, y + 3, 122, 58);
+        }
       }
-    }
-
-    if (D.id === "battle_volcano") {
-      // glowing edge strips along every exposed bridge edge (drop-off markers) + support columns
-      const edges = new THREE.MeshBasicMaterial({ color: 0xff7a00 });
-      const strip = (x: number, z: number, w: number, l: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, l), edges); m.position.set(x, DECK_Y + 0.1, z); G.add(m); };
-      // X bridge edges (z = ±12) except where Z bridge crosses
-      for (const sz of [-1, 1]) {
-        strip(-48, sz * 11.8, 72, 0.5);
-        strip(48, sz * 11.8, 72, 0.5);
-      }
-      for (const sx of [-1, 1]) {
-        strip(sx * 11.8, -48, 0.5, 72);
-        strip(sx * 11.8, 48, 0.5, 72);
-      }
-      // connector walkway edges
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        strip(sx * 66.2, sz * 39, 0.5, 54);
-        strip(sx * 39, sz * 66.2, 54, 0.5);
-      }
-      const colMat = new THREE.MeshStandardMaterial({ color: 0x261d26, roughness: 0.8, metalness: 0.3 });
-      for (const p of D.pillars.filter(p => p.level === 1)) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.8, p.r, DECK_Y - DECK_T, 8), colMat);
-        col.position.set(p.x, (DECK_Y - DECK_T) / 2, p.z);
-        G.add(col);
-      }
+      wg.strokeStyle = "#ff6a00"; wg.lineWidth = 3; wg.shadowColor = "#ff7a00"; wg.shadowBlur = 10;
+      wg.beginPath(); wg.moveTo(40, 0); wg.lineTo(90, 120); wg.lineTo(60, 260); wg.lineTo(130, 400); wg.lineTo(110, 512); wg.stroke();
+      wg.beginPath(); wg.moveTo(420, 0); wg.lineTo(380, 150); wg.lineTo(450, 300); wg.lineTo(400, 512); wg.stroke();
     } else {
-      const colMat = new THREE.MeshStandardMaterial({ color: 0x1c0a3a, emissive: 0x220a55, roughness: 0.4, metalness: 0.5 });
-      for (const p of D.pillars.filter(p => p.level === 1)) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.8, p.r, DECK_Y - DECK_T, 10), colMat);
-        col.position.set(p.x, (DECK_Y - DECK_T) / 2, p.z);
-        G.add(col);
+      wg.fillStyle = "#ffffff"; wg.fillRect(0, 0, 512, 512);
+      wg.strokeStyle = "rgba(0,0,0,0.28)"; wg.lineWidth = 6;
+      for (let i = 0; i <= 512; i += 128) { wg.beginPath(); wg.moveTo(i, 0); wg.lineTo(i, 512); wg.stroke(); wg.beginPath(); wg.moveTo(0, i); wg.lineTo(512, i); wg.stroke(); }
+      wg.fillStyle = "rgba(255,255,255,0.18)";
+      for (let y = 0; y < 512; y += 128) for (let x = 0; x < 512; x += 128) wg.fillRect(x + 10, y + 10, 108, 20);
+    }
+    const wallTex = this.tex(new THREE.CanvasTexture(wc));
+    wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+
+    const [pc, pg] = cv(256, 256);
+    pg.fillStyle = "#8a5a2b"; pg.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 32) {
+      pg.fillStyle = (y / 32) % 2 ? "#9a6633" : "#7d4f25";
+      pg.fillRect(0, y + 2, 256, 28);
+      pg.fillStyle = "#3d2410"; pg.fillRect(0, y, 256, 2);
+      pg.fillStyle = "#2a1a0c";
+      for (let x = 12; x < 256; x += 64) { pg.beginPath(); pg.arc(x + ((y / 32) % 2) * 32, y + 16, 2.6, 0, Math.PI * 2); pg.fill(); }
+    }
+    const plankTex = this.tex(new THREE.CanvasTexture(pc));
+    plankTex.wrapS = plankTex.wrapT = THREE.RepeatWrapping;
+    plankTex.colorSpace = THREE.SRGBColorSpace;
+
+    // ---------- solid blocks ----------
+    for (const b of blocks) {
+      const w = b.x1 - b.x0, l = b.z1 - b.z0;
+      const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+      const wt = wallTex.clone(); wt.repeat.set(3, 2); wt.needsUpdate = true;
+      const wallMat = lava
+        ? new THREE.MeshStandardMaterial({ map: wt, color: 0xffffff, roughness: 0.9, metalness: 0.1 })
+        : new THREE.MeshStandardMaterial({ map: wt, color: b.color, emissive: b.color, emissiveIntensity: 0.18, roughness: 0.45, metalness: 0.3 });
+      const roofMat = lava
+        ? new THREE.MeshStandardMaterial({ color: b.top, roughness: 0.85 })
+        : new THREE.MeshStandardMaterial({ color: 0x1a0c38, emissive: 0x140830, roughness: 0.4, metalness: 0.4 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, DECK_Y, l), [wallMat, wallMat, roofMat, wallMat, wallMat, wallMat]);
+      body.position.set(cx, DECK_Y / 2, cz);
+      G.add(body);
+
+      const trimMat = new THREE.MeshBasicMaterial({ color: lava ? 0xff7a00 : b.top });
+      // glowing edge trim around the rooftop + base trim
+      const trim = (y: number, t: number) => {
+        const mk = (px: number, pz: number, sx: number, sz: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, t, sz), trimMat); m.position.set(px, y, pz); G.add(m); };
+        mk(cx, b.z0, w + 0.6, 0.6); mk(cx, b.z1, w + 0.6, 0.6);
+        mk(b.x0, cz, 0.6, l + 0.6); mk(b.x1, cz, 0.6, l + 0.6);
+      };
+      trim(DECK_Y + 0.05, 0.35);
+      trim(0.4, 0.8);
+      // vertical corner trims
+      for (const sx of [b.x0, b.x1]) for (const sz of [b.z0, b.z1]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, DECK_Y, 0.9), trimMat);
+        m.position.set(sx, DECK_Y / 2, sz); G.add(m);
+      }
+
+      if (lava) {
+        // rooftop pad + battlements on the outer corner + corner braziers
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(w - 6, 0.12, l - 6), new THREE.MeshStandardMaterial({ color: 0x33262f, roughness: 0.9 }));
+        pad.position.set(cx, DECK_Y + 0.06, cz); G.add(pad);
+        const ox = Math.sign(cx), oz = Math.sign(cz);
+        const stone = new THREE.MeshStandardMaterial({ color: 0x2e2430, roughness: 0.9 });
+        for (let i = 0; i < 5; i++) {
+          const m1 = new THREE.Mesh(new THREE.BoxGeometry(3, 1.8, 1.4), stone);
+          m1.position.set(cx + ox * (FORT_H - 8 + 0) - ox * i * 6.5 * 0 + ox * (i - 2) * 0, 0, 0);
+          m1.position.set(b.x0 + (ox > 0 ? w : 0) - ox * 0, DECK_Y + 0.9, cz + (i - 2) * 6.5);
+          // outer x face battlements
+          m1.position.x = ox > 0 ? b.x1 - 0.7 : b.x0 + 0.7;
+          if (Math.abs(m1.position.z - (oz > 0 ? b.z1 : b.z0)) > 4) G.add(m1);
+          const m2 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.8, 3), stone);
+          m2.position.set(cx + (i - 2) * 6.5, DECK_Y + 0.9, oz > 0 ? b.z1 - 0.7 : b.z0 + 0.7);
+          if (Math.abs(m2.position.x - (ox > 0 ? b.x1 : b.x0)) > 4) G.add(m2);
+        }
+        const bx = ox > 0 ? b.x1 - 3 : b.x0 + 3, bz = oz > 0 ? b.z1 - 3 : b.z0 + 3;
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.9, 1.2, 10), stone);
+        bowl.position.set(bx, DECK_Y + 2.4, bz); G.add(bowl);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 2, 8), stone);
+        post.position.set(bx, DECK_Y + 1, bz); G.add(post);
+        const fire = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.6, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1a }));
+        fire.position.set(bx, DECK_Y + 4.2, bz); G.add(fire);
+      } else {
+        // neon rooftop pad in the block's color
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(w - 7, 0.1, l - 7), new THREE.MeshStandardMaterial({ color: b.top, emissive: b.top, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.3 }));
+        pad.position.set(cx, DECK_Y + 0.05, cz); G.add(pad);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(7.5, 8.3, 40), new THREE.MeshBasicMaterial({ color: b.top, side: THREE.DoubleSide }));
+        ring.rotation.x = -Math.PI / 2; ring.position.set(cx, DECK_Y + 0.12, cz); G.add(ring);
       }
     }
 
-    // Solid underside ceilings: the extruded ring / box slabs can be see-through from Level 1,
-    // so cap every deck with an opaque downward-facing panel plus glowing support ribs.
-    {
-      const lava = D.id === "battle_volcano";
-      const ceilMat = lava
-        ? new THREE.MeshStandardMaterial({ color: 0x2a1f2c, roughness: 0.95, metalness: 0.1, side: THREE.DoubleSide })
-        : new THREE.MeshStandardMaterial({ color: 0x1b0b3d, emissive: 0x1a0840, emissiveIntensity: 0.6, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide });
-      const ribMat = lava
-        ? new THREE.MeshStandardMaterial({ color: 0x140d14, roughness: 0.9, side: THREE.DoubleSide })
-        : new THREE.MeshStandardMaterial({ color: 0x0e0424, emissive: 0x2a0a55, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide });
-      const ribGlow = new THREE.MeshBasicMaterial({ color: lava ? 0xff5a00 : 0x00f0ff });
-      for (const d of D.decks) {
-        const yb = d.y - DECK_T;
-        if (d.kind === "ring") {
-          const r0 = d.r0!, r1 = d.r1!;
-          const ceil = new THREE.Mesh(new THREE.RingGeometry(r0 - 0.05, r1 + 0.05, 128, 1), ceilMat);
-          ceil.rotation.x = Math.PI / 2; // normal -> -Y (faces down)
-          ceil.position.y = yb - 0.02;
-          G.add(ceil);
-          // radial neon ribs every 15 degrees
-          for (let i = 0; i < 24; i++) {
-            const a = (i / 24) * Math.PI * 2;
-            const rm = (r0 + r1) / 2;
-            const rib = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0 - 1.5, 0.45, 0.7), ribMat);
-            rib.position.set(Math.cos(a) * rm, yb - 0.25, Math.sin(a) * rm);
-            rib.rotation.y = -a;
-            G.add(rib);
-            const glow = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0 - 3, 0.08, 0.22), ribGlow);
-            glow.position.set(Math.cos(a) * rm, yb - 0.5, Math.sin(a) * rm);
-            glow.rotation.y = -a;
-            G.add(glow);
-          }
-          for (const rr of [r0 + 0.6, r1 - 0.6]) {
-            const band = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.16, 6, 128), ribGlow);
-            band.rotation.x = Math.PI / 2; band.position.y = yb - 0.12; G.add(band);
-          }
-        } else {
-          const w = d.x1! - d.x0!, l = d.z1! - d.z0!;
-          const cx = (d.x0! + d.x1!) / 2, cz = (d.z0! + d.z1!) / 2;
-          const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.1, l + 0.1), ceilMat);
-          ceil.rotation.x = Math.PI / 2; // faces down
-          ceil.position.set(cx, yb - 0.02, cz);
-          G.add(ceil);
-          // cross beams along the longer axis, every ~8 m, with a magma-lit strip
-          const alongX = w >= l;
-          const span = alongX ? w : l, cross = alongX ? l : w;
-          const n = Math.max(1, Math.round(span / 8));
-          for (let i = 0; i <= n; i++) {
-            const t = -span / 2 + 0.6 + (span - 1.2) * (i / n);
-            const beam = new THREE.Mesh(alongX ? new THREE.BoxGeometry(0.8, 0.5, cross - 0.4) : new THREE.BoxGeometry(cross - 0.4, 0.5, 0.8), ribMat);
-            beam.position.set(cx + (alongX ? t : 0), yb - 0.27, cz + (alongX ? 0 : t));
-            G.add(beam);
-            const glow = new THREE.Mesh(alongX ? new THREE.BoxGeometry(0.22, 0.08, cross - 1.2) : new THREE.BoxGeometry(cross - 1.2, 0.08, 0.22), ribGlow);
-            glow.position.set(cx + (alongX ? t : 0), yb - 0.55, cz + (alongX ? 0 : t));
-            G.add(glow);
-          }
+    // ---------- wooden bridges ----------
+    const decks = D.decks;
+    const plankSide = new THREE.MeshStandardMaterial({ color: 0x5a3718, roughness: 0.85 });
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0x4a2c12, roughness: 0.9, side: THREE.DoubleSide });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x7a4c22, roughness: 0.8 });
+    const blocksRects = blocks;
+    const onBlock = (x: number, z: number) => blocksRects.some(b => x > b.x0 + 0.01 && x < b.x1 - 0.01 && z > b.z0 + 0.01 && z < b.z1 - 0.01);
+    for (const d of decks) {
+      const cx = (d.x0! + d.x1!) / 2, cz = (d.z0! + d.z1!) / 2;
+      if (onBlock(cx, cz)) continue; // rooftop decks are the block tops
+      const w = d.x1! - d.x0!, l = d.z1! - d.z0!;
+      const alongX = w >= l;
+      const pt = plankTex.clone(); pt.repeat.set(alongX ? w / 6 : w / 6, l / 6); pt.needsUpdate = true;
+      const topMat = new THREE.MeshStandardMaterial({ map: pt, roughness: 0.75 });
+      const T = 1.2;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, T, l), [plankSide, plankSide, topMat, plankSide, plankSide, plankSide]);
+      slab.position.set(cx, DECK_Y - T / 2, cz);
+      G.add(slab);
+      // solid underside support beams (visible from Level 1)
+      const span = alongX ? w : l;
+      for (const t of [-span / 2 + 1.5, 0, span / 2 - 1.5]) {
+        const beam = new THREE.Mesh(alongX ? new THREE.BoxGeometry(1.2, 0.9, l + 0.6) : new THREE.BoxGeometry(w + 0.6, 0.9, 1.2), beamMat);
+        beam.position.set(cx + (alongX ? t : 0), DECK_Y - T - 0.45, cz + (alongX ? 0 : t));
+        G.add(beam);
+      }
+      for (const s of [-1, 1]) {
+        const lb = new THREE.Mesh(alongX ? new THREE.BoxGeometry(w, 0.8, 0.9) : new THREE.BoxGeometry(0.9, 0.8, l), beamMat);
+        lb.position.set(cx + (alongX ? 0 : s * (w / 2 - 0.6)), DECK_Y - T - 0.4, cz + (alongX ? s * (l / 2 - 0.6) : 0));
+        G.add(lb);
+      }
+      // low timber guardrails + posts along both long edges
+      for (const s of [-1, 1]) {
+        const rail = new THREE.Mesh(alongX ? new THREE.BoxGeometry(w, 0.45, 0.45) : new THREE.BoxGeometry(0.45, 0.45, l), railMat);
+        rail.position.set(cx + (alongX ? 0 : s * ((alongX ? l : w) / 2 - 0.3)), DECK_Y + 1.25, cz + (alongX ? s * (l / 2 - 0.3) : 0));
+        G.add(rail);
+        const n = Math.round(span / 5);
+        for (let i = 0; i <= n; i++) {
+          const t = -span / 2 + 0.4 + (span - 0.8) * (i / n);
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.5, 0.55), railMat);
+          post.position.set(cx + (alongX ? t : s * (w / 2 - 0.3)), DECK_Y + 0.75, cz + (alongX ? s * (l / 2 - 0.3) : t));
+          G.add(post);
         }
       }
     }
 
-    // wide drive-up ramps
+    // ---------- wide drive-up ramps ----------
+    const acc = new THREE.Color(D.accent);
+    const sideMat = lava
+      ? new THREE.MeshStandardMaterial({ color: 0x1e161e, roughness: 0.9, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ color: 0x160830, emissive: 0x220a44, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide });
     const rampTop = new THREE.MeshStandardMaterial({ map: this.tex(makeRampTexture(D.accent)), emissive: acc, emissiveIntensity: 0.3, roughness: 0.45, side: THREE.DoubleSide });
     for (const c of D.climbs) {
       const grp = new THREE.Group();
@@ -720,6 +747,13 @@ export class BattleArena {
       top.rotation.x = -Math.PI / 2 - slopeAng;
       top.position.set(0, (c.y0 + c.y1) / 2 + 0.06, 0);
       grp.add(top);
+      // glowing edge strips along the ramp sides
+      for (const s of [-1, 1]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, slopeLen), new THREE.MeshBasicMaterial({ color: lava ? 0xff8a00 : 0x39ff14 }));
+        strip.position.set(s * (c.halfW - 0.2), (c.y0 + c.y1) / 2 + 0.2, 0);
+        strip.rotation.x = -slopeAng;
+        grp.add(strip);
+      }
       grp.position.set(c.x, 0, c.z);
       grp.rotation.y = Math.atan2(c.dx, c.dz);
       G.add(grp);
@@ -1264,6 +1298,42 @@ export class BattleArena {
     return best;
   }
 
+  /** Is (x, z) on a drive-up ramp footprint (used to let karts climb onto blocks)? */
+  onClimbRamp(x: number, z: number, margin = 0): boolean {
+    for (const c of this.def.climbs) {
+      const rx = x - c.x, rz = z - c.z;
+      const along = rx * c.dx + rz * c.dz;
+      const across = rx * (-c.dz) + rz * c.dx;
+      if (Math.abs(across) <= c.halfW + margin && along >= -c.len / 2 - margin && along <= c.len / 2 + 1.0) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Solid fort blocks: on Level 1 (below the rooftop) the block walls push karts/projectiles out.
+   * On Level 2, karts on a rooftop are pushed back onto it if they slide past an edge? No: edges are open drop-offs,
+   * so Level 2 objects are never blocked here.
+   */
+  resolveBlocks(x: number, z: number, radius: number, currentY: number): { x: number; z: number; hit: boolean; nx: number; nz: number } {
+    const blocks = this.def.blocks;
+    if (!blocks || !blocks.length || currentY >= DECK_Y - 1.5) return { x, z, hit: false, nx: 0, nz: 0 };
+    let cx = x, cz = z, hit = false, nx = 0, nz = 0;
+    for (const b of blocks) {
+      const x0 = b.x0 - radius, x1 = b.x1 + radius, z0 = b.z0 - radius, z1 = b.z1 + radius;
+      if (cx <= x0 || cx >= x1 || cz <= z0 || cz >= z1) continue;
+      // a kart climbing the ramp attached to this block is allowed through near the crest
+      if (currentY > 0.6 && this.onClimbRamp(cx, cz, radius)) continue;
+      const dl = cx - x0, dr = x1 - cx, db = cz - z0, dt = z1 - cz;
+      const m = Math.min(dl, dr, db, dt);
+      if (m === dl) { cx = x0; nx = -1; nz = 0; }
+      else if (m === dr) { cx = x1; nx = 1; nz = 0; }
+      else if (m === db) { cz = z0; nx = 0; nz = -1; }
+      else { cz = z1; nx = 0; nz = 1; }
+      hit = true;
+    }
+    return { x: cx, z: cz, hit, nx, nz };
+  }
+
   /** 2 if standing on the upper deck, else 1. */
   levelAt(y: number): 1 | 2 { return this.def.decks.length && y >= DECK_Y - 1.5 ? 2 : 1; }
 
@@ -1343,10 +1413,26 @@ export class BattleArena {
 function drawDeckShapes(g: CanvasRenderingContext2D, def: BattleArenaDef, mx: (x: number) => number, mz: (z: number) => number, sc: number) {
   if (!def.decks.length) return;
   g.save();
-  g.fillStyle = def.accent + "55";
+  const blocks = def.blocks ?? [];
+  const isBlockDeck = (d: ArenaDeck) => { const cx = ((d.x0 ?? 0) + (d.x1 ?? 0)) / 2, cz = ((d.z0 ?? 0) + (d.z1 ?? 0)) / 2; return blocks.some(b => cx > b.x0 && cx < b.x1 && cz > b.z0 && cz < b.z1); };
   g.strokeStyle = "#ffffffcc";
   g.lineWidth = 1.5;
+  // wooden bridges first (warm timber)
   for (const d of def.decks) {
+    if (d.kind !== "rect" || !blocks.length || isBlockDeck(d)) continue;
+    g.fillStyle = "#b5763a";
+    g.fillRect(mx(d.x0!), mz(d.z0!), (d.x1! - d.x0!) * sc, (d.z1! - d.z0!) * sc);
+    g.strokeRect(mx(d.x0!), mz(d.z0!), (d.x1! - d.x0!) * sc, (d.z1! - d.z0!) * sc);
+  }
+  // solid blocks in their fort colors
+  for (const b of blocks) {
+    g.fillStyle = "#" + b.top.toString(16).padStart(6, "0");
+    g.fillRect(mx(b.x0), mz(b.z0), (b.x1 - b.x0) * sc, (b.z1 - b.z0) * sc);
+    g.strokeRect(mx(b.x0), mz(b.z0), (b.x1 - b.x0) * sc, (b.z1 - b.z0) * sc);
+  }
+  g.fillStyle = def.accent + "55";
+  for (const d of def.decks) {
+    if (blocks.length) break;
     g.beginPath();
     if (d.kind === "ring") {
       g.arc(mx(0), mz(0), d.r1! * sc, 0, Math.PI * 2);
