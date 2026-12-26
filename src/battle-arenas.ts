@@ -13,6 +13,8 @@ export interface ArenaPillar {
   color?: number;
   /** 1 = Level-1-only obstacle (deck support column); karts/projectiles on Level 2 pass over it */
   level?: 1 | 2;
+  /** collider only: the prop is already drawn by the arena builder */
+  solidOnly?: boolean;
 }
 
 export interface ArenaRamp {
@@ -151,6 +153,23 @@ function ringSpawns(r: number, count = 6, angleOffset = 0): { x: number; z: numb
     // face inward toward (0,0): dir = (-x, -z) => sin(yaw) = -cos(a), -cos(yaw) = -sin(a)
     const yaw = Math.atan2(-x, z);
     out.push({ x, z, yaw });
+  }
+  return out;
+}
+
+/** Lava Fortress rooftop battlements + corner braziers sit on the drivable deck: solid on Level 2 (inside the blocks, so Level 1 is unaffected). */
+function lavaRooftopProps(): ArenaPillar[] {
+  const out: ArenaPillar[] = [];
+  for (const b of fortBlocks([[0, 0], [0, 0], [0, 0], [0, 0]])) {
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const ox = Math.sign(cx), oz = Math.sign(cz);
+    for (let i = 0; i < 5; i++) {
+      const z1 = cz + (i - 2) * 6.5;
+      if (Math.abs(z1 - (oz > 0 ? b.z1 : b.z0)) > 4 && Math.abs(z1 - cz) > 8.5) out.push({ x: ox > 0 ? b.x1 - 0.7 : b.x0 + 0.7, z: z1, r: 1.6, h: 1.8, kind: "bastion", solidOnly: true }); // skip the drive-up ramp mouth on the outer face
+      const x2 = cx + (i - 2) * 6.5;
+      if (Math.abs(x2 - (ox > 0 ? b.x1 : b.x0)) > 4) out.push({ x: x2, z: oz > 0 ? b.z1 - 0.7 : b.z0 + 0.7, r: 1.6, h: 1.8, kind: "bastion", solidOnly: true });
+    }
+    out.push({ x: ox > 0 ? b.x1 - 3 : b.x0 + 3, z: oz > 0 ? b.z1 - 3 : b.z0 + 3, r: 1.6, h: 3, kind: "bastion", solidOnly: true });
   }
   return out;
 }
@@ -337,7 +356,7 @@ export const BATTLE_ARENAS: BattleArenaDef[] = [
       sun1: 0xff9933, sun2: 0xff2200, sunOn: 0.6,
       nebBelow: 0.4, stars: 0.996, sunDir: [-0.3, 0.25, -0.92],
     },
-    pillars: [],
+    pillars: lavaRooftopProps(),
     ramps: [
       { x: 0, z: 84, dx: 0, dz: -1, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
       { x: 0, z: -84, dx: 0, dz: 1, halfW: 6, len: 12, height: 2.5, launchVy: 17 },
@@ -1095,6 +1114,7 @@ export class BattleArena {
   private buildPillars() {
     const G = this.group;
     for (const p of this.def.pillars) {
+      if (p.solidOnly) continue;
       const col = p.color ?? 0x00f0ff;
       if (p.kind === "donutCore") {
         const core = new THREE.Mesh(
@@ -1330,6 +1350,77 @@ export class BattleArena {
       else if (m === db) { cz = z0; nx = 0; nz = -1; }
       else { cz = z1; nx = 0; nz = 1; }
       hit = true;
+    }
+    return { x: cx, z: cz, hit, nx, nz };
+  }
+
+  /**
+   * Solid ramp sides & backs. A drive-up ramp (climbs) or jump ramp is a solid wedge:
+   * its left side, right side and tall back wall block any kart/projectile that is below the
+   * ramp surface (kart.y < surface - thresh). The low front lip stays open, and anything
+   * riding on / above the surface is never pushed. Pushes out along the nearest side/back face.
+   */
+  resolveRampSolids(x: number, z: number, radius: number, currentY: number): { x: number; z: number; hit: boolean; nx: number; nz: number } {
+    let cx = x, cz = z, hit = false, nx = 0, nz = 0;
+    type Wedge = { x: number; z: number; dx: number; dz: number; halfW: number; len: number; y0: number; y1: number; thresh: number };
+    const wedges: Wedge[] = [];
+    for (const c of this.def.climbs) wedges.push({ x: c.x, z: c.z, dx: c.dx, dz: c.dz, halfW: c.halfW, len: c.len, y0: c.y0, y1: c.y1, thresh: 0.85 });
+    for (const r of this.def.ramps) wedges.push({ x: r.x, z: r.z, dx: r.dx, dz: r.dz, halfW: r.halfW, len: r.len, y0: 0, y1: r.height, thresh: 0.65 });
+    for (const w of wedges) {
+      const rx = cx - w.x, rz = cz - w.z;
+      const along = rx * w.dx + rz * w.dz;
+      const ax = -w.dz, az = w.dx;
+      const across = rx * ax + rz * az;
+      const aHalf = w.len / 2, cHalf = w.halfW;
+      // outside the radius-expanded footprint (front side included: the low mouth is open anyway)
+      if (along <= -aHalf - radius || along >= aHalf + radius) continue;
+      if (Math.abs(across) >= cHalf + radius) continue;
+      const u = THREE.MathUtils.clamp((along + aHalf) / w.len, 0, 1);
+      const surf = w.y0 + u * (w.y1 - w.y0);
+      if (currentY >= surf - w.thresh) continue;
+      // push out through the nearest of: left side, right side, back (never the front mouth)
+      const dRight = (cHalf + radius) - across;
+      const dLeft = across + (cHalf + radius);
+      const dBack = (aHalf + radius) - along;
+      let px = 0, pz = 0;
+      if (dBack <= dRight && dBack <= dLeft) {
+        px = w.dx * dBack; pz = w.dz * dBack; nx = w.dx; nz = w.dz;
+      } else if (dRight <= dLeft) {
+        px = ax * dRight; pz = az * dRight; nx = ax; nz = az;
+      } else {
+        px = -ax * dLeft; pz = -az * dLeft; nx = -ax; nz = -az;
+      }
+      cx += px; cz += pz;
+      hit = true;
+    }
+    return { x: cx, z: cz, hit, nx, nz };
+  }
+
+  /** Wooden bridge guardrails on Level 2: keep karts/projectiles on the bridge deck from passing through the side rails. */
+  resolveBridgeRails(x: number, z: number, radius: number, currentY: number): { x: number; z: number; hit: boolean; nx: number; nz: number } {
+    let cx = x, cz = z, hit = false, nx = 0, nz = 0;
+    if (!this.def.decks.length || this.levelAt(currentY) !== 2) return { x, z, hit, nx, nz };
+    const blocks = this.def.blocks ?? [];
+    const inset = 0.45 + radius * 0.55;
+    for (const d of this.def.decks) {
+      const x0 = d.x0!, x1 = d.x1!, z0 = d.z0!, z1 = d.z1!;
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      if (blocks.some(b => mx > b.x0 + 0.01 && mx < b.x1 - 0.01 && mz > b.z0 + 0.01 && mz < b.z1 - 0.01)) continue; // rooftop, not a bridge
+      const alongX = (x1 - x0) >= (z1 - z0);
+      if (alongX) {
+        if (cx < x0 - 0.2 || cx > x1 + 0.2) continue;
+        // only constrain something that is on / crossing the bridge deck itself
+        if (cz <= z0 - 0.3 || cz >= z1 + 0.3) continue;
+        const lo = z0 + inset, hi = z1 - inset;
+        if (cz < lo) { cz = lo; hit = true; nx = 0; nz = 1; }
+        else if (cz > hi) { cz = hi; hit = true; nx = 0; nz = -1; }
+      } else {
+        if (cz < z0 - 0.2 || cz > z1 + 0.2) continue;
+        if (cx <= x0 - 0.3 || cx >= x1 + 0.3) continue;
+        const lo = x0 + inset, hi = x1 - inset;
+        if (cx < lo) { cx = lo; hit = true; nx = 1; nz = 0; }
+        else if (cx > hi) { cx = hi; hit = true; nx = -1; nz = 0; }
+      }
     }
     return { x: cx, z: cz, hit, nx, nz };
   }

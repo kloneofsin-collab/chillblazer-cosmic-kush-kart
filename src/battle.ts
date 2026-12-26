@@ -874,6 +874,32 @@ export class BattleMatch {
       }
     }
 
+    const rampHit = this.arena.resolveRampSolids(k.x, k.z, 2.0, k.jumpY);
+    k.x = rampHit.x; k.z = rampHit.z;
+    if (rampHit.hit) {
+      const dot = fx * rampHit.nx + fz * rampHit.nz;
+      if (dot < 0) {
+        k.speed *= 0.78;
+        const rx = fx - 1.4 * dot * rampHit.nx;
+        const rz = fz - 1.4 * dot * rampHit.nz;
+        k.yaw = Math.atan2(rx, -rz);
+        if (k.isPlayer && Math.abs(dot) > 0.3) sfx.bump();
+      }
+    }
+
+    const railHit = this.arena.resolveBridgeRails(k.x, k.z, 2.0, k.jumpY);
+    k.x = railHit.x; k.z = railHit.z;
+    if (railHit.hit) {
+      const dot = fx * railHit.nx + fz * railHit.nz;
+      if (dot < 0) {
+        k.speed *= 0.86;
+        const rx = fx - 1.3 * dot * railHit.nx;
+        const rz = fz - 1.3 * dot * railHit.nz;
+        k.yaw = Math.atan2(rx, -rz);
+        if (k.isPlayer && Math.abs(dot) > 0.35) sfx.bump();
+      }
+    }
+
     const pilHit = this.arena.resolvePillars(k.x, k.z, 2.0, k.jumpY);
     k.x = pilHit.x; k.z = pilHit.z;
     if (pilHit.hit) {
@@ -1090,6 +1116,47 @@ export class BattleMatch {
       }
     }
 
+    // Avoid solid drive-up ramp sides/backs on Level 1 (approach the low front mouth instead)
+    if (!aiUpper) {
+      for (const c of this.arena.def.climbs) {
+        const rx = k.x - c.x, rz = k.z - c.z;
+        const along = rx * c.dx + rz * c.dz;
+        const across = rx * (-c.dz) + rz * c.dx;
+        const inFrontMouth = along < -c.len / 2 + 2 && Math.abs(across) < c.halfW + 1;
+        if (inFrontMouth) continue;
+        const qx = THREE.MathUtils.clamp(along, -c.len / 2, c.len / 2), qz = THREE.MathUtils.clamp(across, -c.halfW, c.halfW);
+        let dx = along - qx, dz = across - qz;
+        let d = Math.hypot(dx, dz);
+        if (d < 0.01) {
+          // inside: push toward nearest side
+          dx = 0; dz = across >= 0 ? 1 : -1; d = 1;
+        }
+        const safe = 11;
+        if (d < safe) {
+          const w = ((safe - d) / safe) * 2.8;
+          wantX += (c.dx * dx + (-c.dz) * dz) / d * w;
+          wantZ += (c.dz * dx + c.dx * dz) / d * w;
+        }
+      }
+    }
+    // Avoid jump-ramp sides/backs (drive onto the low front lip instead)
+    for (const r of this.arena.def.ramps) {
+      const rx = k.x - r.x, rz = k.z - r.z;
+      const along = rx * r.dx + rz * r.dz;
+      const across = rx * (-r.dz) + rz * r.dx;
+      if (along < -r.len / 2 + 1 && Math.abs(across) < r.halfW + 1) continue;
+      const qx = THREE.MathUtils.clamp(along, -r.len / 2, r.len / 2), qz = THREE.MathUtils.clamp(across, -r.halfW, r.halfW);
+      let dx = along - qx, dz = across - qz;
+      let d = Math.hypot(dx, dz);
+      if (d < 0.01) { dx = 0; dz = across >= 0 ? 1 : -1; d = 1; }
+      const safe = 8;
+      if (d < safe && k.jumpY < 1.2) {
+        const w = ((safe - d) / safe) * 2.2;
+        wantX += (r.dx * dx + (-r.dz) * dz) / d * w;
+        wantZ += (r.dz * dx + r.dx * dz) / d * w;
+      }
+    }
+
     // Avoid outer wall
     const rNow = Math.hypot(k.x, k.z);
     if (rNow > this.arena.def.radius - 11) {
@@ -1204,7 +1271,10 @@ export class BattleMatch {
 
       // Arena wall & pillar bounce or explode
       const wHit = this.arena.clampToArena(p.x, p.z, 0.9);
-      const pHit = this.arena.resolvePillars(wHit.x, wHit.z, 0.9, p.y - 0.6);
+      const bHit = this.arena.resolveBlocks(wHit.x, wHit.z, 0.9, p.y - 0.6);
+      const rHit = this.arena.resolveRampSolids(bHit.x, bHit.z, 0.9, p.y - 0.6);
+      const gHit = this.arena.resolveBridgeRails(rHit.x, rHit.z, 0.9, p.y - 0.6);
+      const pHit = this.arena.resolvePillars(gHit.x, gHit.z, 0.9, p.y - 0.6);
       // Level 2 deck slab side: a Level-1 projectile flying into the side of an upper deck explodes / bounces
       let deckHit = { hit: false, nx: 0, nz: 0 };
       if (this.arena.def.decks.length && p.y > DECK_Y - 1.0 && p.y < DECK_Y + 0.4) {
@@ -1212,10 +1282,10 @@ export class BattleMatch {
         if (under && p.y < DECK_Y - 0.2) { deckHit = { hit: true, nx: -p.vx, nz: -p.vz }; const l = Math.hypot(p.vx, p.vz) || 1; deckHit.nx /= l; deckHit.nz /= l; }
       }
       p.x = pHit.x; p.z = pHit.z;
-      const hitWall = wHit.hit || pHit.hit || deckHit.hit;
+      const hitWall = wHit.hit || pHit.hit || deckHit.hit || bHit.hit || rHit.hit || gHit.hit;
       if (hitWall) {
-        const nx = pHit.hit ? pHit.nx : wHit.hit ? wHit.nx : deckHit.nx;
-        const nz = pHit.hit ? pHit.nz : wHit.hit ? wHit.nz : deckHit.nz;
+        const nx = pHit.hit ? pHit.nx : rHit.hit ? rHit.nx : bHit.hit ? bHit.nx : gHit.hit ? gHit.nx : wHit.hit ? wHit.nx : deckHit.nx;
+        const nz = pHit.hit ? pHit.nz : rHit.hit ? rHit.nz : bHit.hit ? bHit.nz : gHit.hit ? gHit.nz : wHit.hit ? wHit.nz : deckHit.nz;
         if (p.bounces > 0) {
           p.bounces--;
           const dot = p.vx * nx + p.vz * nz;
