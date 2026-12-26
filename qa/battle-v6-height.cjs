@@ -1,5 +1,4 @@
 const { chromium } = require("/workspace/marble-gunslinger/tests/node_modules/playwright");
-const DECK = Number(process.env.DECK || 16);
 const res = { arenas: {}, errors: [] };
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -24,43 +23,55 @@ const res = { arenas: {}, errors: [] };
       if (f(k) || n > maxF) resolve({ n, ys, x: +k.x.toFixed(1), z: +k.z.toFixed(1), y: +k.jumpY.toFixed(2) }); else requestAnimationFrame(step); };
     step();
   }), [pred, maxFrames]);
+  // Pin the kart where it is so the slow screenshot cannot drift past the spot.
+  const pin = () => page.evaluate(() => { const b = window.__ckk.battle; if (!b.__origUpdate) b.__origUpdate = b.update.bind(b); const k = b.player; k.speed = 0; b.update = () => { k.speed = 0; }; });
+  const unpin = () => page.evaluate(() => { const b = window.__ckk.battle; if (b.__origUpdate) { b.update = b.__origUpdate; b.__origUpdate = null; } });
+  const camInfo = () => page.evaluate(() => { const b = window.__ckk.battle; const k = b.player; return { kart: [+k.x.toFixed(1), +k.jumpY.toFixed(2), +k.z.toFixed(1)], cam: b.camPos.toArray().map(v => +v.toFixed(2)), look: b.camLook.toArray().map(v => +v.toFixed(2)) }; });
 
   for (const [idx, id] of [[0, "donut"], [3, "lava"]]) {
     const R = {};
-    // normal chase camera, driving under the north wooden bridge on Level 1 (along +X at z=40)
     await start(idx);
     await setP({ x: 0, z: 66, yaw: 0 });
     await page.keyboard.down("ArrowUp");
-    let u = await driveUntil("k => k.z < 47", 2500);
-    await hideBanner();
-    await page.waitForTimeout(300);
-    R.underChase = { x: u.x, z: u.z, y: u.y, maxY: Math.max(...u.ys) };
-    R.cam = await page.evaluate(() => { const c = window.__ckk.renderer ? null : null; return null; });
-    await page.screenshot({ path: "qa/bv6-" + id + "-under-cam.png" });
-    let u2 = await driveUntil("k => k.z < 26", 2500);
+    let u = await driveUntil("k => k.z < 40.5", 2500);
     await page.keyboard.up("ArrowUp");
-    R.underExit = { x: u2.x, y: u2.y, maxY: Math.max(...u2.ys) };
+    await pin();
+    await hideBanner();
+    await frames(4);
+    R.kartUnder = { x: u.x, z: u.z, y: u.y, maxY: Math.max(...u.ys), cam: await camInfo() };
+    await page.screenshot({ path: "qa/bv6-" + id + "-under-cam.png" });
+    R.afterShot = await camInfo();
+    await unpin();
 
-    // ramp climb: NE ramp, outer low end, drive -X
+    await page.keyboard.down("ArrowUp");
+    let u2 = await driveUntil("k => k.z < 28", 2500);
+    await page.keyboard.up("ArrowUp");
+    await pin();
+    await frames(4);
+    R.camUnder = { x: u2.x, z: u2.z, y: u2.y, cam: await camInfo() };
+    await page.screenshot({ path: "qa/bv6-" + id + "-cam-under.png" });
+    await unpin();
+
+    await page.keyboard.down("ArrowUp");
+    let u3 = await driveUntil("k => k.z < 16", 2500);
+    await page.keyboard.up("ArrowUp");
+    R.underExit = { x: u3.x, z: u3.z, y: u3.y, maxY: Math.max(...u3.ys) };
+
     await start(idx);
     await setP({ x: 108, z: 40, yaw: -Math.PI / 2 });
     await page.keyboard.down("ArrowUp");
     let c = await driveUntil("k => k.x < 50", 3000);
     R.climb = { x: c.x, y: c.y, maxY: Math.max(...c.ys), reached: c.x < 50 };
-
-    // cross north bridge westward
-    await setP({ x: 40, z: 40, yaw: -Math.PI / 2, jumpY: DECK });
+    await setP({ x: 40, z: 40, yaw: -Math.PI / 2, jumpY: 16 });
     let b1 = await driveUntil("k => k.x < -30", 3000);
     await page.keyboard.up("ArrowUp");
     R.bridgeCross = { endX: b1.x, endZ: b1.z, y: b1.y, minY: Math.min(...b1.ys) };
-
-    // drop off NE block south edge
     await start(idx);
-    await setP({ x: 32, z: 40, yaw: 0, jumpY: DECK });
+    await setP({ x: 32, z: 40, yaw: 0, jumpY: 16 });
     await page.keyboard.down("ArrowUp");
     let d = await driveUntil("k => k.jumpY < 0.05 && k.z < 15", 3000);
     await page.keyboard.up("ArrowUp");
-    R.drop = { x: d.x, z: d.z, y: d.y, fallHeights: new Set(d.ys.filter(y => y > 0.3 && y < DECK - 0.2)).size, landed: d.y < 0.05 };
+    R.drop = { x: d.x, z: d.z, y: d.y, fallHeights: new Set(d.ys.filter(y => y > 0.3 && y < 15.8)).size, landed: d.y < 0.05 };
     res.arenas[id] = R;
   }
   await browser.close();
