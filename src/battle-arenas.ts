@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { makeSkyMaterial, leafCanvas } from "./track";
+import { makeSkyMaterial, itemCanvas } from "./track";
 import type { Genre } from "./music";
 
 export type BattleArenaId = "battle_donut" | "battle_haunted" | "battle_beach" | "battle_volcano";
@@ -560,31 +560,20 @@ export class BattleArena {
     // Jump ramps
     this.buildRamps();
 
-    // Item boxes (matching race item box aesthetics with glowing leaf emblem)
-    const leafTex = this.tex(new THREE.CanvasTexture(leafCanvas()));
-    leafTex.colorSpace = THREE.SRGBColorSpace;
-    const boxGeo = new THREE.BoxGeometry(2.3, 2.3, 2.3);
-    const boxMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0x39ff14,
-      emissiveIntensity: 0.75,
-      map: leafTex,
-      roughness: 0.2,
-      metalness: 0.35,
-      transparent: true,
-      opacity: 0.92,
-    });
-    const wireGeo = new THREE.EdgesGeometry(boxGeo);
-    const wireMat = new THREE.LineBasicMaterial({ color: 0xffd700 });
+    // Item boxes: identical to the race-track item boxes (? texture, gold core, size, spin)
+    const tex = this.tex(new THREE.CanvasTexture(itemCanvas()));
+    const boxMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.8, transparent: true, opacity: 0.88, metalness: 0.3, roughness: 0.2 });
+    const boxGeo = new THREE.BoxGeometry(2.2, 2.2, 2.2), coreGeo = new THREE.IcosahedronGeometry(0.8, 0);
+    const core = new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
     for (const sp of D.itemSpawns) {
       const [x, z] = sp;
       const level: 1 | 2 = sp.length > 2 && sp[2] === 2 ? 2 : 1;
       const floorY = level === 2 ? DECK_Y : 0;
       const m = new THREE.Mesh(boxGeo, boxMat);
-      m.position.set(x, floorY + 1.9, z);
-      m.add(new THREE.LineSegments(wireGeo, wireMat));
+      m.add(new THREE.Mesh(coreGeo, core));
+      m.position.set(x, floorY + 2.0, z);
       G.add(m);
-      this.itemBoxes.push({ mesh: m, x, z, respawn: 0, baseY: floorY + 1.9, floorY, level });
+      this.itemBoxes.push({ mesh: m, x, z, respawn: 0, baseY: floorY + 2.0, floorY, level });
     }
 
     this.buildUpperLevel();
@@ -1468,15 +1457,12 @@ export class BattleArena {
 
   update(t: number, dt: number) {
     for (const b of this.itemBoxes) {
-      if (b.respawn > 0) {
-        b.respawn -= dt;
-        b.mesh.visible = b.respawn <= 0;
-      } else {
-        b.mesh.visible = true;
-        b.mesh.rotation.y = t * 1.9 + b.x * 0.1;
-        b.mesh.rotation.x = t * 1.1;
-        b.mesh.position.y = b.baseY + Math.sin(t * 3.5 + b.z * 0.2) * 0.35;
-      }
+      // same respawn pop, spin and tilt as the race-track item boxes
+      if (b.respawn > 0) { b.respawn -= dt; b.mesh.visible = false; if (b.respawn <= 0) { b.mesh.visible = true; b.mesh.scale.setScalar(0.01); } }
+      else { b.mesh.visible = true; b.mesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 6)); }
+      b.mesh.rotation.y += dt * 1.6;
+      b.mesh.rotation.x = Math.sin(t * 1.3 + b.z) * 0.4;
+      b.mesh.position.y = b.baseY;
     }
     for (const fn of this.anims) fn(t);
   }

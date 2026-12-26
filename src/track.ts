@@ -513,7 +513,7 @@ export function leafCanvas() {
   blade(0, 120, 22); blade(0.5, 100, 18); blade(-0.5, 100, 18); blade(1.0, 75, 14); blade(-1.0, 75, 14); blade(1.45, 50, 10); blade(-1.45, 50, 10);
   g.fillStyle = "#1a8a00"; g.fillRect(-3, 0, 6, 40); return c;
 }
-function itemCanvas() {
+export function itemCanvas() {
   const [c, g] = cv(128, 128); const gr = g.createLinearGradient(0, 0, 128, 128); gr.addColorStop(0, "#39ff14"); gr.addColorStop(0.5, "#00a060"); gr.addColorStop(1, "#ffd700");
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128); g.strokeStyle = "#ffd700"; g.lineWidth = 10; g.strokeRect(5, 5, 118, 118);
   g.font = "900 84px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.shadowColor = "#ff2bd6"; g.shadowBlur = 12; g.fillText("?", 64, 70); return c;
